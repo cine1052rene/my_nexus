@@ -52,6 +52,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.3
+  fake_cloud_firestore: ^3.1.0
 
 # 앱 아이콘 생성 설정 — 변경 후 `dart run flutter_launcher_icons` 실행
 flutter_launcher_icons:

@@ -59,10 +59,13 @@ class LinkItem {
 
   String get displayThumbnail => youTubeThumbnail ?? thumbnailUrl ?? '';
 
-  factory LinkItem.fromFirestore(DocumentSnapshot doc) {
-    final d = doc.data() as Map<String, dynamic>;
+  factory LinkItem.fromFirestore(DocumentSnapshot doc) =>
+      LinkItem.fromMap(doc.id, doc.data() as Map<String, dynamic>);
+
+  /// 문서 내용(맵)으로 만들기 — 저장소가 부분 갱신을 기기 목록에 바로 반영할 때 쓴다
+  factory LinkItem.fromMap(String id, Map<String, dynamic> d) {
     return LinkItem(
-      id: doc.id,
+      id: id,
       url: d['url'] ?? '',
       title: d['title'] ?? '',
       description: d['description'],
@@ -71,13 +74,20 @@ class LinkItem {
       tags: List<String>.from(d['tags'] ?? []),
       summary: d['summary'],
       notes: d['notes'],
-      createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
+      createdAt: _time(d['createdAt']) ?? DateTime.now(),
+      updatedAt: _time(d['updatedAt']),
       urlKey: d['urlKey'] as String?,
       status: d['status'] as String?,
       intent: d['intent'] as String?,
     );
   }
+
+  /// Firestore Timestamp·DateTime 둘 다 받는다 (서버 시각이 아직 안 정해졌으면 null)
+  static DateTime? _time(Object? v) => switch (v) {
+        Timestamp t => t.toDate(),
+        DateTime t => t,
+        _ => null,
+      };
 
   Map<String, dynamic> toFirestore() => {
     'url': url,

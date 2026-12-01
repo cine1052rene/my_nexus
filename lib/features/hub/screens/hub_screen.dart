@@ -4,15 +4,11 @@ import '../models/link_item.dart';
 import '../providers/hub_provider.dart';
 import '../widgets/link_card.dart';
 import '../widgets/add_link_sheet.dart';
-import '../widgets/save_feedback.dart';
 import '../widgets/curation_sheet.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../shared/services/share_intent_service.dart';
-import '../../../shared/services/analytics_service.dart';
 import '../../../shared/providers/feature_flags_provider.dart';
-import '../services/inbox_saver.dart';
-import '../../../shared/services/link_metadata_service.dart';
-import '../../../shared/utils/youtube_utils.dart';
+import '../services/share_link_saver.dart';
 
 class HubScreen extends ConsumerStatefulWidget {
   const HubScreen({super.key});
@@ -25,9 +21,6 @@ class _HubScreenState extends ConsumerState<HubScreen> {
   bool _searchActive = false;
   final _searchCtrl = TextEditingController();
 
-  // 중복 저장 방지: 앱 전역 static — HubScreen 재생성 시에도 유지됨
-  static String? _lastSavedUrl;
-  static DateTime? _lastSavedAt;
 
   @override
   void initState() {
@@ -59,138 +52,27 @@ class _HubScreenState extends ConsumerState<HubScreen> {
     ref.read(hubSearchProvider.notifier).state = '';
   }
 
-  /// 공유받은 내용 분기 — 링크는 기존 경로, 메모·캡처는 기능 스위치가
-  /// 켜져 있을 때만 저장한다 (꺼져 있으면 이전 버전과 똑같이 동작).
-  Future<void> _handleShared(SharedPayload p) async {
-    if (p.kind == SharedKind.link) return _autoSaveFromShare(p.value);
-    // 스위치 값이 아직 안 왔을 수 있어 한 번 기다린다 (cold start 직후)
-    final flags = await ref.read(featureFlagsProvider.future)
-        .timeout(const Duration(seconds: 5), onTimeout: () => FeatureFlags.off);
+  /// 공유받은 내용 저장 — 실제 처리는 ShareLinkSaver
+  void _handleShared(SharedPayload p) => ShareLinkSaver(
+        ref,
+        ScaffoldMessenger.of(context),
+        isMounted: () => mounted,
+        onEdit: _openEditSheet,
+      ).handle(p);
+
+  /// 당겨서 새로고침 = 서버와 전체 다시 맞추기 (다른 기기 변경·삭제 반영)
+  Future<void> _sync() async {
+    final repo = ref.read(linkRepositoryProvider);
+    if (repo == null) return;
+    final n = await repo.refresh();
     if (!mounted) return;
-    if (!flags.captureInbox) {
-      _toast(p.kind == SharedKind.image
-          ? '이미지 저장은 아직 지원하지 않아요'
-          : '링크가 없는 글은 저장하지 않아요');
-      return;
-    }
-    if (p.kind == SharedKind.memo) {
-      final saved = await InboxSaver.saveMemo(ref, p.value);
-      if (mounted) _toast(saved == null ? '저장 실패 😢' : '📝 메모 저장됨: ${saved.title}');
-      return;
-    }
-    _toast('🖼️ 캡처 저장 중… (글자 읽는 중)', seconds: 10);
-    try {
-      final saved = await InboxSaver.saveCapture(ref, p.value);
-      if (mounted) _toast('🖼️ 캡처 저장됨: ${saved.title}');
-    } catch (_) {
-      if (mounted) _toast('캡처 저장 실패 😢');
-    }
-  }
-
-  void _toast(String msg, {int seconds = 2}) {
-    final m = ScaffoldMessenger.of(context);
-    m.hideCurrentSnackBar();
-    m.showSnackBar(SnackBar(
-      content: Text(msg),
-      behavior: SnackBarBehavior.floating,
-      duration: Duration(seconds: seconds),
-    ));
-  }
-
-  /// 공유 URL → 즉시 저장 → SnackBar → 백그라운드 메타데이터 업데이트
-  Future<void> _autoSaveFromShare(String url) async {
-    // ── 1차 방어: 동일 URL이 30초 내 재진입하면 무시 ──────────────
-    // Samsung OneUI 등 onNewIntent 지연 중복 호출 케이스까지 커버
-    final now = DateTime.now();
-    if (url == _lastSavedUrl &&
-        _lastSavedAt != null &&
-        now.difference(_lastSavedAt!).inSeconds < 30) {
-      return;
-    }
-    _lastSavedUrl = url;
-    _lastSavedAt = now;
-    final messenger = ScaffoldMessenger.of(context);
-    final category  = _detectCategory(url);
-    String  title     = _defaultTitle(url, category);
-    String? thumbnail;
-
-    // YouTube 썸네일은 HTTP 없이 URL에서 즉시 추출
-    if (category == 'youtube') {
-      final vid = _extractYoutubeId(url);
-      if (vid != null) {
-        thumbnail = 'https://img.youtube.com/vi/$vid/maxresdefault.jpg';
-      }
-    }
-
-    // ① 즉시 Firestore 저장 (기본 제목으로)
-    final notifier = ref.read(hubNotifierProvider.notifier);
-    final outcome = await notifier.quickAddLink(
-      url: url, title: title, category: category, thumbnailUrl: thumbnail,
-    );
-
-    if (!mounted) return;
-
-    if (outcome == null) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('저장 실패 😢'), backgroundColor: Colors.red,
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('동기화 완료 · 항목 $n개'),
         behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
       ));
-      return;
-    }
-
-    final saved = outcome.item;
-    if (outcome.duplicate) {
-      // 같은 콘텐츠가 이미 있다 — 새로 만들지 않고 언제 저장했는지 알려준다
-      AnalyticsService.duplicateBlocked(via: 'share');
-      SaveFeedback.duplicate(messenger,
-          existing: saved, onView: () => _openEditSheet(saved));
-      return;
-    }
-
-    AnalyticsService.itemSaved(
-        type: 'link', via: 'share', category: category, url: url);
-
-    // ② 저장 완료 즉시 알림 + 저장 이유 칩
-    SaveFeedback.saved(messenger,
-        emoji: _categoryEmoji(category),
-        item: saved,
-        onEdit: () => _openEditSheet(saved),
-        onIntent: (i) => notifier.setFields(saved.id, {'intent': i}));
-
-    // ③ 백그라운드에서 메타데이터 가져와 조용히 업데이트
-    _updateMetadataInBackground(saved, url, category);
-  }
-
-  /// 백그라운드 메타데이터 업데이트 (저장 후 호출, 실패해도 무시)
-  Future<void> _updateMetadataInBackground(
-      LinkItem saved, String url, String category) async {
-    try {
-      final meta = await LinkMetadataService.fetch(url, category);
-      final newTitle = meta.title;
-      var newThumb = meta.thumbnailUrl ?? saved.thumbnailUrl;
-      final newTags = List<String>.from(saved.tags);
-
-      if (category == 'youtube' && newTitle != null) {
-        final kw = YoutubeKeyword.detectFromTitle(newTitle);
-        if (kw != null && !newTags.contains(kw.label)) newTags.add(kw.label);
-      }
-
-      // 변경된 필드만 부분 갱신 — 전체 덮어쓰기는 그사이 고른 저장 이유·상태를 지운다
-      final fields = <String, Object?>{
-        if (newTitle != null && newTitle != saved.title) 'title': newTitle,
-        if (newThumb != saved.thumbnailUrl) 'thumbnailUrl': newThumb,
-        if (newTags.length != saved.tags.length) 'tags': newTags,
-        if (meta.description != null) 'description': meta.description,
-      };
-      if (fields.isEmpty) return;
-      final notifier = ref.read(hubNotifierProvider.notifier);
-      await notifier.setFields(saved.id, fields);
-      if (fields.containsKey('thumbnailUrl')) {
-        notifier.persistThumbnail(saved.copyWith(thumbnailUrl: newThumb));
-      }
-    } catch (_) {
-      // 메타데이터 업데이트 실패 → 기본 제목으로 이미 저장됐으니 무시
-    }
   }
 
   void _openEditSheet(LinkItem item) => showModalBottomSheet(
@@ -237,36 +119,6 @@ class _HubScreenState extends ConsumerState<HubScreen> {
       ref.read(hubNotifierProvider.notifier).deleteLink(item.id);
     }
   }
-
-  // ── 카테고리 자동 감지 (출처별) ───────────────────────────────────
-  String _detectCategory(String url) => detectLinkCategory(url);
-
-  String? _extractYoutubeId(String url) => extractYoutubeId(url);
-
-  String _defaultTitle(String url, String category) {
-    switch (category) {
-      case 'youtube':   return 'YouTube 영상';
-      case 'instagram': return 'Instagram';
-      case 'threads':   return 'Threads';
-      case 'tiktok':    return 'TikTok';
-      case 'facebook':  return 'Facebook';
-      case 'twitter':   return 'Twitter/X';
-      case 'naver':     return '네이버';
-      default:
-        try { return Uri.parse(url).host; } catch (_) { return url; }
-    }
-  }
-
-  String _categoryEmoji(String category) => const {
-    'youtube':   '▶️',
-    'instagram': '📸',
-    'threads':   '🧵',
-    'tiktok':    '🎵',
-    'facebook':  '👥',
-    'twitter':   '🐦',
-    'naver':     '🟢',
-    'etc':       '🔗',
-  }[category] ?? '🔗';
 
   IconData _viewModeIcon(HubViewMode m) => switch (m) {
     HubViewMode.grid    => Icons.grid_view,
@@ -359,13 +211,20 @@ class _HubScreenState extends ConsumerState<HubScreen> {
           child: links.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('오류: $e')),
-            data: (items) {
-              if (items.isEmpty) return _emptyView();
-              return viewMode == HubViewMode.grid
-                  ? _GridBody(items: items, onEdit: _openEditSheet, onDelete: _confirmDelete, onCurate: _openCurationSheet)
-                  : _ListBody(items: items, viewMode: viewMode,
-                              onEdit: _openEditSheet, onDelete: _confirmDelete, onCurate: _openCurationSheet);
-            },
+            // 아래로 당기면 서버와 전체 동기화 (비어 있어도 당길 수 있게 스크롤 영역 유지)
+            data: (items) => RefreshIndicator(
+              onRefresh: _sync,
+              child: items.isEmpty
+                  ? ListView(children: [
+                      SizedBox(
+                          height: MediaQuery.of(context).size.height * 0.6,
+                          child: _emptyView()),
+                    ])
+                  : viewMode == HubViewMode.grid
+                      ? _GridBody(items: items, onEdit: _openEditSheet, onDelete: _confirmDelete, onCurate: _openCurationSheet)
+                      : _ListBody(items: items, viewMode: viewMode,
+                                  onEdit: _openEditSheet, onDelete: _confirmDelete, onCurate: _openCurationSheet),
+            ),
           ),
         ),
       ),
@@ -420,6 +279,7 @@ class _ListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListView.builder(
+    physics: const AlwaysScrollableScrollPhysics(), // 항목이 적어도 당겨서 새로고침
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
     itemCount: items.length,
     itemBuilder: (_, i) => LinkCard(
@@ -441,6 +301,7 @@ class _GridBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GridView.builder(
+    physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: 2,

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../data/data_paths.dart';
 
 /// 무료 사용 한도.
 ///
@@ -21,7 +22,7 @@ class UsageLimits {
 
 /// 한도 설정 구독 — 콘솔에서 숫자를 바꾸면 즉시 반영된다.
 final usageLimitsProvider = StreamProvider<UsageLimits>((ref) {
-  return FirebaseFirestore.instance.doc('config/limits').snapshots().map((doc) {
+  return ConfigPaths.limits.snapshots().map((doc) {
     final d = doc.data();
     if (d == null) return UsageLimits.fallback;
     return UsageLimits(

@@ -10,7 +10,7 @@ import '../../../shared/services/ai/ai_service.dart';
 import '../../../shared/services/ai/ai_turn.dart';
 import '../../../shared/services/analytics_service.dart';
 import '../../../shared/services/ai/ai_prompts.dart';
-import '../../../shared/services/data/firestore_service.dart';
+import '../../hub/providers/hub_provider.dart';
 export '../../../shared/providers/usage_limits_provider.dart';
 
 String _todayString() {
@@ -59,66 +59,34 @@ class ChatNotifier extends Notifier<List<ChatMessage>> {
   /// 대화 히스토리 (일반 대화용, 회사 중립 형식)
   final List<AiTurn> _history = [];
 
-  /// 로컬 쿼리용 링크 캐시
-  List<LinkItem> _linkCache = const [];
-  DateTime? _cachedAt;
-
-  /// 캐시를 만든 사용자 uid. 계정이 바뀌면 이전 사용자의 링크가
-  /// TTL 동안 남아 보이므로 반드시 함께 검사한다.
-  String? _cachedUid;
-
   @override
   List<ChatMessage> build() {
     // 계정이 바뀌면(로그아웃 포함) 이전 사용자의 대화 내용과 링크 캐시가
     // 남지 않도록 전부 초기화한다.
     ref.watch(currentUserProvider);
     _history.clear();
-    _clearCache();
     return [];
   }
 
   // 슬라이딩 윈도우: 최대 10턴(20 메시지) 유지 → 토큰 비용 절감
   static const int _maxHistoryTurns = 10;
 
-  /// 링크 캐시 유효 시간
-  static const Duration _cacheTtl = Duration(minutes: 5);
-
-  /// 한 번에 조회할 링크 최대 개수
-  static const int _linkFetchLimit = 300;
-
   List<AiTurn> get _trimmedHistory {
     if (_history.length <= _maxHistoryTurns * 2) return List.from(_history);
     return List.from(_history.sublist(_history.length - _maxHistoryTurns * 2));
   }
 
-  /// 링크 목록 조회 (캐시 우선)
+  /// 링크 목록 — DB허브와 같은 저장소(폰 목록)를 쓴다. 서버를 다시 묻지 않는다.
+  /// 예전엔 챗봇이 따로 300개를 서버에서 읽고 5분 캐시를 들고 있었다.
   Future<List<LinkItem>> _links({bool forceRefresh = false}) async {
-    final service = FirestoreService();
-    final uid = service.currentUid;
-
-    // 로그아웃 상태면 캐시를 비우고 빈 목록을 돌려준다
-    if (uid == null) {
-      _clearCache();
-      return const [];
+    final repo = ref.read(linkRepositoryProvider);
+    if (repo == null) return const [];
+    if (forceRefresh) {
+      await repo.refresh();
+    } else {
+      await repo.ensureStarted();
     }
-
-    final fresh =
-        _cachedUid == uid &&
-        _cachedAt != null &&
-        DateTime.now().difference(_cachedAt!) < _cacheTtl &&
-        _linkCache.isNotEmpty;
-    if (!forceRefresh && fresh) return _linkCache;
-
-    _linkCache = await service.getAllLinks(limit: _linkFetchLimit);
-    _cachedAt = DateTime.now();
-    _cachedUid = uid;
-    return _linkCache;
-  }
-
-  void _clearCache() {
-    _linkCache = const [];
-    _cachedAt = null;
-    _cachedUid = null;
+    return repo.items;
   }
 
   /// AI 응답을 스트리밍으로 받아 마지막 말풍선을 계속 갱신하고,
@@ -324,7 +292,6 @@ class ChatNotifier extends Notifier<List<ChatMessage>> {
 
   void reset() {
     _history.clear();
-    _clearCache();
     state = [];
     ref.read(hubInjectedProvider.notifier).state = false;
   }

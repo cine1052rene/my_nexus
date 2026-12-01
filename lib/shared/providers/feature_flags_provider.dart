@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../data/data_paths.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/providers/auth_provider.dart';
@@ -27,8 +28,7 @@ final featureFlagsProvider = StreamProvider<FeatureFlags>((ref) {
   // config 문서는 로그인 사용자만 읽을 수 있다. 계정이 바뀌면 다시 구독.
   final user = ref.watch(currentUserProvider);
   if (user == null) return Stream.value(FeatureFlags.off);
-  return FirebaseFirestore.instance
-      .doc('config/features')
+  return ConfigPaths.features
       .snapshots()
       .map((doc) {
         final d = doc.data();

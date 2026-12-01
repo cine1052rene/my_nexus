@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../data/data_paths.dart';
 
 /// AI 원격 설정 — Firestore `config/ai` 문서.
 ///
@@ -25,8 +26,7 @@ class AiConfig {
       return _byokModel!;
     }
     try {
-      final doc = await FirebaseFirestore.instance
-          .doc('config/ai')
+      final doc = await ConfigPaths.ai
           .get()
           .timeout(const Duration(seconds: 3));
       final v = doc.data()?['byokModel'];

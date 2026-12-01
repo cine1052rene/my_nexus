@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../models/link_item.dart';
+import '../data/link_repository.dart';
 import '../../../shared/services/data/firestore_service.dart';
 import '../../../shared/services/thumbnail_store.dart';
 import '../../../shared/services/capture_service.dart';
@@ -24,15 +25,33 @@ final hubYoutubeKeywordProvider = StateProvider<String?>((ref) => null);
 // 안 본 것만 보기 (1.1.0) — status가 unseen인 항목만
 final hubUnseenOnlyProvider = StateProvider<bool>((ref) => false);
 
-// 링크 스트림 (Firestore 실시간)
-// currentUserProvider를 watch해야 계정 전환 시 스트림이 새 사용자 경로로
-// 다시 만들어진다. 안 하면 이전 사용자의 링크가 화면에 계속 남는다.
-final linksStreamProvider = StreamProvider.family<List<LinkItem>, String>((
+// 현재 사용자의 링크 저장소 (폰 우선 + 바뀐 것만 동기화).
+// currentUserProvider를 watch해야 계정이 바뀌면 이전 사용자 저장소를 닫고
+// 새 사용자 것으로 갈아탄다. 로그아웃 상태면 null.
+final linkRepositoryProvider = Provider<LinkRepository?>((ref) {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return null;
+  final repo = LinkRepository(user.uid);
+  ref.onDispose(repo.dispose);
+  return repo;
+});
+
+// 전체 링크 (최신순) — 화면·챗봇이 함께 쓴다. 서버를 다시 묻지 않는다.
+final allLinksProvider = StreamProvider<List<LinkItem>>((ref) {
+  final repo = ref.watch(linkRepositoryProvider);
+  if (repo == null) return Stream.value(const []);
+  return repo.watch();
+});
+
+// 분류별 목록 — 예전엔 분류마다 서버에 따로 물어봤다(탭 전환마다 전체 읽기).
+// 이제는 위 목록에서 기기 안에서 거른다.
+final linksStreamProvider = Provider.family<AsyncValue<List<LinkItem>>, String>((
   ref,
   category,
 ) {
-  ref.watch(currentUserProvider);
-  return FirestoreService().linksStream(category: category);
+  return ref.watch(allLinksProvider).whenData((all) => category == 'all'
+      ? all
+      : all.where((l) => l.category == category).toList());
 });
 
 // 필터링된 링크 목록 (검색 + 유튜브 키워드 인메모리 필터)
@@ -92,8 +111,11 @@ class HubNotifier extends Notifier<void> {
   @override
   void build() {}
 
-  final _service = FirestoreService();
   final _uuid    = const Uuid();
+
+  /// 로그인 상태가 아니면 예외 — 화면에서 오류 문구로 보인다
+  LinkRepository get _repo =>
+      ref.read(linkRepositoryProvider) ?? (throw NotSignedInException());
 
   Future<String?> addLink({
     required String url,
@@ -113,7 +135,7 @@ class HubNotifier extends Notifier<void> {
         createdAt: DateTime.now(),
         urlKey: await urlKeyFor(url), status: LinkStatus.unseen,
       );
-      await _service.addLink(item);
+      await _repo.add(item);
       persistThumbnail(item);
       return null;
     } catch (e) {
@@ -129,7 +151,7 @@ class HubNotifier extends Notifier<void> {
     ThumbnailStore.copy(item.id, item.thumbnailUrl).then((copied) async {
       if (copied == null) return;
       try {
-        await _service.updateThumbnail(item.id, copied);
+        await _repo.update(item.id, {'thumbnailUrl': copied});
       } catch (_) {}
     });
   }
@@ -147,7 +169,7 @@ class HubNotifier extends Notifier<void> {
   /// 같은 콘텐츠를 이미 저장했다면 그 항목 (없거나 조회 실패면 null)
   Future<LinkItem?> findDuplicate(String url) async {
     try {
-      return await _service.findDuplicate(
+      return await _repo.findDuplicate(
           urlKey: await urlKeyFor(url), url: url);
     } catch (_) {
       return null;
@@ -169,7 +191,7 @@ class HubNotifier extends Notifier<void> {
       // 중복 확인이 실패(오프라인 등)해도 저장은 계속한다 — 놓치는 쪽이 낫다
       LinkItem? existing;
       try {
-        existing = await _service
+        existing = await _repo
             .findDuplicate(urlKey: key, url: url)
             .timeout(const Duration(seconds: 5));
       } catch (_) {}
@@ -180,7 +202,7 @@ class HubNotifier extends Notifier<void> {
         thumbnailUrl: thumbnailUrl, tags: tags, createdAt: DateTime.now(),
         urlKey: key, status: LinkStatus.unseen,
       );
-      await _service.addLink(item);
+      await _repo.add(item);
       persistThumbnail(item);
       return SaveOutcome(item);
     } catch (_) {
@@ -191,7 +213,7 @@ class HubNotifier extends Notifier<void> {
   /// 상태·저장 이유 등 일부 필드만 갱신
   Future<void> setFields(String id, Map<String, Object?> fields) async {
     try {
-      await _service.updateFields(id, fields);
+      await _repo.update(id, fields);
     } catch (_) {}
   }
 
@@ -203,7 +225,7 @@ class HubNotifier extends Notifier<void> {
 
   Future<String?> updateLink(LinkItem item) async {
     try {
-      await _service.updateLink(item);
+      await _repo.replace(item);
       persistThumbnail(item);
       return null;
     } catch (e) {
@@ -214,7 +236,7 @@ class HubNotifier extends Notifier<void> {
   /// 이미 id가 정해진 항목 저장 (메모·캡처 — Storage 경로와 id를 맞추기 위해)
   Future<String?> addItem(LinkItem item) async {
     try {
-      await _service.addLink(item);
+      await _repo.add(item);
       return null;
     } catch (e) {
       return e.toString();
@@ -225,7 +247,7 @@ class HubNotifier extends Notifier<void> {
 
   Future<String?> deleteLink(String id) async {
     try {
-      await _service.deleteLink(id);
+      await _repo.delete(id);
       ThumbnailStore.delete(id);
       CaptureService.delete(id); // 캡처가 아니면 404 — 조용히 넘어간다
       return null;

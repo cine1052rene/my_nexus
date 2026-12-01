@@ -1,0 +1,211 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/link_item.dart';
+import '../../../shared/data/data_paths.dart';
+
+/// 한 사용자의 DB허브 항목(링크·메모·캡처) 저장소 — **폰 우선 + 바뀐 것만 동기화**.
+///
+/// 예전(1.0.0)에는 화면을 열 때마다, 분류 탭을 바꿀 때마다 서버에 "전체 목록"을
+/// 다시 물어봐서 링크 728개면 매번 728건을 읽었다 (느리고 읽기 비용이 쌓임).
+///
+/// 지금:
+///  1. 시작하면 폰에 남아 있는 목록(Firestore 기기 캐시)을 바로 보여준다 — 서버 읽기 0
+///  2. 서버에는 "마지막으로 받은 것 이후 바뀐 문서"(updatedAt ≥ 기준점)만 구독한다
+///  3. 하루 한 번(또는 당겨서 새로고침) 전체를 다시 받아 맞춘다 — 다른 기기에서
+///     지운 항목, 구버전 앱이 updatedAt 없이 쓴 항목을 놓치지 않기 위한 안전망
+///  4. 저장·수정·삭제는 폰 목록에 즉시 반영하고 서버에도 바로 쓴다(백업 = 유실 없음)
+///
+/// 분류(유튜브·인스타…) 필터는 서버가 아니라 이 목록에서 한다 — 탭 전환 비용 0.
+class LinkRepository {
+  final String uid;
+  final CollectionReference<Map<String, dynamic>> _col;
+
+  LinkRepository(this.uid, {FirebaseFirestore? db})
+    : _col = UserPaths(uid, db: db).links;
+
+  /// 전체 다시 받기 주기
+  static const fullSyncInterval = Duration(hours: 24);
+
+  final Map<String, LinkItem> _items = {};
+  final _changes = StreamController<List<LinkItem>>.broadcast();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _deltaSub;
+  Future<void>? _starting;
+  List<LinkItem> _sorted = const [];
+
+  /// 마지막으로 서버와 맞춘 시각 (화면 표시용)
+  DateTime? lastSyncedAt;
+
+  /// 최신순 현재 목록 (복사본 아님 — 수정하지 말 것)
+  List<LinkItem> get items => _sorted;
+
+  /// 현재 목록을 먼저 주고, 이후 바뀔 때마다 새 목록을 준다
+  Stream<List<LinkItem>> watch() async* {
+    await ensureStarted();
+    yield _sorted;
+    yield* _changes.stream;
+  }
+
+  Future<void> ensureStarted() => _starting ??= _start();
+
+  Future<void> _start() async {
+    // ① 폰에 있는 목록 먼저 (서버 읽기 없음)
+    try {
+      final cached = await _col.get(const GetOptions(source: Source.cache));
+      _replaceAll(cached.docs);
+    } catch (_) {}
+
+    // ② 비었거나 하루가 지났으면 전체를 받는다
+    final prefs = await SharedPreferences.getInstance();
+    final lastFull = prefs.getInt(_fullSyncKey);
+    final stale =
+        lastFull == null ||
+        DateTime.now().difference(
+              DateTime.fromMillisecondsSinceEpoch(lastFull),
+            ) >
+            fullSyncInterval;
+    if (_items.isEmpty || stale) {
+      await _fullSync(prefs);
+    } else {
+      _emit();
+    }
+
+    // ③ 이후로는 바뀐 것만
+    _listenDelta();
+  }
+
+  String get _fullSyncKey => 'links_full_sync_$uid';
+
+  Future<int> _fullSync([SharedPreferences? prefs]) async {
+    try {
+      final snap = await _col.get(const GetOptions(source: Source.server));
+      _replaceAll(snap.docs);
+      lastSyncedAt = DateTime.now();
+      (prefs ?? await SharedPreferences.getInstance()).setInt(
+        _fullSyncKey,
+        lastSyncedAt!.millisecondsSinceEpoch,
+      );
+    } catch (e) {
+      // 오프라인이면 폰 목록으로 계속 — 연결되면 변경분 구독이 따라잡는다
+      debugPrint('LinkRepository full sync failed: $e');
+    }
+    _emit();
+    return _items.length;
+  }
+
+  /// 기준점 = 가지고 있는 항목 중 가장 늦은 수정 시각(서버 시각).
+  /// 같은 시각 문서를 놓치지 않으려고 '이상(≥)'으로 받는다 — 겹쳐도 덮어쓸 뿐이다.
+  void _listenDelta() {
+    _deltaSub?.cancel();
+    DateTime? point;
+    for (final i in _items.values) {
+      final u = i.updatedAt;
+      if (u != null && (point == null || u.isAfter(point))) point = u;
+    }
+    point ??= DateTime.now().subtract(const Duration(hours: 1));
+    _deltaSub = _col
+        .where('updatedAt', isGreaterThanOrEqualTo: Timestamp.fromDate(point))
+        .snapshots()
+        .listen((snap) {
+          var changed = false;
+          for (final c in snap.docChanges) {
+            final data = c.doc.data();
+            if (c.type == DocumentChangeType.removed || data == null) {
+              // 이 기준점 이후 문서가 서버에서 지워짐 (다른 기기 삭제)
+              if (!c.doc.metadata.hasPendingWrites) {
+                changed |= _items.remove(c.doc.id) != null;
+              }
+              continue;
+            }
+            _items[c.doc.id] = LinkItem.fromMap(c.doc.id, data);
+            changed = true;
+          }
+          if (changed) _emit();
+        }, onError: (e) => debugPrint('LinkRepository delta error: $e'));
+  }
+
+  void _replaceAll(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    _items
+      ..clear()
+      ..addEntries(
+        docs.map((d) => MapEntry(d.id, LinkItem.fromMap(d.id, d.data()))),
+      );
+  }
+
+  void _emit() {
+    _sorted = _items.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (!_changes.isClosed) _changes.add(_sorted);
+  }
+
+  // ── 동기화 (당겨서 새로고침) ─────────────────────────────
+  /// 전체를 다시 받아 맞춘다. 받은 항목 수를 돌려준다.
+  Future<int> refresh() async {
+    await ensureStarted();
+    final n = await _fullSync();
+    _listenDelta();
+    return n;
+  }
+
+  // ── 조회 (폰 목록에서, 비용 0) ────────────────────────────
+  /// 같은 콘텐츠가 이미 있는지 — 폰 목록에서 먼저 찾고, 목록이 비어 있을 때만 서버에 묻는다
+  Future<LinkItem?> findDuplicate({
+    required String urlKey,
+    required String url,
+  }) async {
+    await ensureStarted();
+    for (final i in _items.values) {
+      if (i.urlKey == urlKey || (url.isNotEmpty && i.url == url)) return i;
+    }
+    if (_items.isNotEmpty) return null;
+    final byKey = await _col.where('urlKey', isEqualTo: urlKey).limit(1).get();
+    if (byKey.docs.isNotEmpty) return LinkItem.fromFirestore(byKey.docs.first);
+    return null;
+  }
+
+  // ── 쓰기 (폰 목록 즉시 반영 + 서버 저장) ──────────────────
+  /// 수정 시각은 서버 시각으로 — 기기마다 시계가 달라도 변경분 동기화가 어긋나지 않게
+  static FieldValue _serverNow() => FieldValue.serverTimestamp();
+
+  Future<void> add(LinkItem item) async {
+    _items[item.id] = item;
+    _emit();
+    final data = item.toFirestore()..['updatedAt'] = _serverNow();
+    await _col.doc(item.id).set(data);
+  }
+
+  /// 전체 덮어쓰기 (편집 화면 저장)
+  Future<void> replace(LinkItem item) async {
+    _items[item.id] = item;
+    _emit();
+    final data = item.toFirestore()..['updatedAt'] = _serverNow();
+    await _col.doc(item.id).update(data);
+  }
+
+  /// 일부 필드만 갱신 — 다른 기기에서 동시에 고친 필드를 지우지 않는다
+  Future<void> update(String id, Map<String, Object?> fields) async {
+    final cur = _items[id];
+    if (cur != null) {
+      final merged = cur.toFirestore()
+        ..addAll(fields)
+        ..['updatedAt'] = DateTime.now();
+      _items[id] = LinkItem.fromMap(id, merged);
+      _emit();
+    }
+    await _col.doc(id).update({...fields, 'updatedAt': _serverNow()});
+  }
+
+  Future<void> delete(String id) async {
+    _items.remove(id);
+    _emit();
+    await _col.doc(id).delete();
+  }
+
+  void dispose() {
+    _deltaSub?.cancel();
+    _changes.close();
+  }
+}
