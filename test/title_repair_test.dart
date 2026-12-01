@@ -18,6 +18,11 @@ void main() {
         _l('', 'https://youtu.be/abc', 'youtube')), isTrue);
   });
 
+  test('분류가 바뀌어도 예전 임시 제목은 대상', () {
+    expect(TitleRepair.hasPlaceholderTitle(
+        _l('Twitter/X', 'https://www.rodemtax.com/calc', 'etc')), isTrue);
+  });
+
   test('진짜 제목·메모·캡처는 건드리지 않음', () {
     expect(TitleRepair.hasPlaceholderTitle(
         _l('김치찌개 레시피', 'https://youtu.be/abc', 'youtube')), isFalse);
@@ -27,3 +32,4 @@ void main() {
         _l('캡처', 'https://storage/x', 'capture')), isFalse);
   });
 }
+

@@ -7,20 +7,24 @@ import 'package:http/http.dart' as http;
 import '../utils/youtube_utils.dart';
 
 /// URL로 플랫폼 카테고리(HubCategory.id)를 판별한다.
+///
+/// **도메인(host)으로만 판정한다** (12-01 수정). 예전엔 주소 전체에서 글자를 찾아서
+/// miraeasset.com(asse"t.co"m)·rodemtax.com(rodemta"x.com")이 트위터로 분류됐다.
 String detectLinkCategory(String url) {
-  if (isYoutubeUrl(url)) return 'youtube';
-  if (url.contains('instagram.com')) return 'instagram';
-  if (url.contains('threads.net') || url.contains('threads.com')) return 'threads';
-  if (url.contains('tiktok.com')) return 'tiktok';
-  if (url.contains('facebook.com') || url.contains('fb.com') ||
-      url.contains('fb.watch')) {
-    return 'facebook';
-  }
-  if (url.contains('twitter.com') || url.contains('x.com') ||
-      url.contains('t.co')) {
-    return 'twitter';
-  }
-  if (url.contains('naver.com') || url.contains('naver.me')) return 'naver';
+  final uri = Uri.tryParse(url.trim());
+  final host = (uri?.host ?? '')
+      .toLowerCase()
+      .replaceFirst(RegExp(r'^(www|m|mobile|vt|vm)\.'), '');
+  bool isHost(List<String> domains) =>
+      domains.any((d) => host == d || host.endsWith('.$d'));
+
+  if (isHost(['youtube.com', 'youtu.be'])) return 'youtube';
+  if (isHost(['instagram.com'])) return 'instagram';
+  if (isHost(['threads.net', 'threads.com'])) return 'threads';
+  if (isHost(['tiktok.com'])) return 'tiktok';
+  if (isHost(['facebook.com', 'fb.com', 'fb.watch'])) return 'facebook';
+  if (isHost(['twitter.com', 'x.com', 't.co'])) return 'twitter';
+  if (isHost(['naver.com', 'naver.me'])) return 'naver';
   return 'etc';
 }
 

@@ -22,13 +22,21 @@ class TitleRepair {
   static const _retryAfter = Duration(days: 7);
   static bool _ranThisSession = false;
 
+  /// 분류가 나중에 바뀌어도 알아보도록 모든 플랫폼의 임시 제목 (12-01: 트위터로 잘못
+  /// 분류됐던 일반 사이트에 'Twitter/X'가 남아 있었다)
+  static const _placeholders = {
+    'YouTube 영상', 'Instagram', 'Threads', 'TikTok', 'Facebook', 'Twitter/X', '네이버',
+  };
+
   /// 기본 제목인가 — 저장 직후의 임시 제목 또는 주소의 도메인 그대로
   static bool hasPlaceholderTitle(LinkItem l) {
     if (l.category == 'memo' || l.category == 'capture' || l.url.isEmpty) {
       return false;
     }
     final t = l.title.trim();
-    return t.isEmpty || t == ShareLinkSaver.defaultTitle(l.url, l.category);
+    return t.isEmpty ||
+        _placeholders.contains(t) ||
+        t == ShareLinkSaver.defaultTitle(l.url, l.category);
   }
 
   static Future<int> runOnce(WidgetRef ref) async {
