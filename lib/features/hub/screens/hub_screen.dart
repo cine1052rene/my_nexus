@@ -9,6 +9,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../shared/services/share_intent_service.dart';
 import '../../../shared/providers/feature_flags_provider.dart';
 import '../services/share_link_saver.dart';
+import '../services/title_repair.dart';
 
 class HubScreen extends ConsumerStatefulWidget {
   const HubScreen({super.key});
@@ -29,6 +30,8 @@ class _HubScreenState extends ConsumerState<HubScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final p = await ShareIntentService.getSharedPayload();
       if (p != null && mounted) _handleShared(p);
+      // 제목이 기본값으로 남은 항목 자가 복구 (앱 실행당 1번, 뒤에서)
+      if (mounted) TitleRepair.runOnce(ref);
     });
     // Warm start (앱이 백그라운드에 있다가 공유로 복귀) — listener 경로
     ShareIntentService.listen((p) {
@@ -240,20 +243,36 @@ class _HubScreenState extends ConsumerState<HubScreen> {
     );
   }
 
-  Widget _emptyView() => ref.watch(hubUnseenOnlyProvider)
-      ? const Center(child: Text('안 본 링크가 없어요 👏',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)))
-      : Center(
-    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      const Text('🔗', style: TextStyle(fontSize: 60)),
-      const SizedBox(height: 16),
-      const Text('아직 저장된 링크가 없어요',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 8),
-      Text('유튜브/카카오톡에서 공유 → MyNexus!',
-          style: TextStyle(color: Colors.grey[500], fontSize: 13)),
-    ]),
-  );
+  /// 비었을 때 안내 — 분류마다 무엇이 들어가는 곳인지 알려준다.
+  /// (메모·캡처 아이콘을 '문서·이미지 링크'로 오해하기 쉬워서, 12-01)
+  Widget _emptyView() {
+    if (ref.watch(hubUnseenOnlyProvider)) {
+      return const Center(child: Text('안 본 링크가 없어요 👏',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)));
+    }
+    final cat = ref.watch(hubCategoryProvider);
+    final (emoji, title, sub) = switch (cat) {
+      'memo' => ('📝', '메모가 아직 없어요',
+          '카톡·메모장 등에서 링크 없는 글을\n공유 → MyNexus 하면 메모로 저장돼요'),
+      'capture' => ('🖼️', '캡처가 아직 없어요',
+          '갤러리에서 캡처·사진을 공유 → MyNexus 하면\n사진 속 글자까지 읽어서 저장해요'),
+      'all' => ('🔗', '아직 저장된 링크가 없어요', '유튜브/카카오톡에서 공유 → MyNexus!'),
+      _ => ('🔗', '${HubCategory.fromId(cat).label} 링크가 아직 없어요',
+          '앱에서 공유 → MyNexus 하면 자동으로 분류돼요'),
+    };
+    return Center(
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(emoji, style: const TextStyle(fontSize: 56)),
+        const SizedBox(height: 16),
+        Text(title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Text(sub,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey[500], fontSize: 13, height: 1.5)),
+      ]),
+    );
+  }
 
   PopupMenuItem<HubViewMode> _viewMenuItem(
       HubViewMode mode, IconData icon, String label) =>
@@ -401,19 +420,24 @@ class _CategoryIconBar extends StatelessWidget {
         children: cats.map((cat) {
           final isSelected = selected == cat.id;
           final color = _colors[cat.id] ?? const Color(0xFF6C63FF);
-          return GestureDetector(
+          // 길게 누르면 분류 이름 (아이콘만으로는 메모·캡처가 무엇인지 모름)
+          return Tooltip(
+            message: cat.label,
+            child: GestureDetector(
             onTap: () => onSelect(cat.id),
             behavior: HitTestBehavior.opaque,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              // 간격 축소 (12-01): 좌우 여백 3+10 → 1+7
+              margin: const EdgeInsets.symmetric(horizontal: 1),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
               decoration: BoxDecoration(
                 color: isSelected ? color.withValues(alpha: 0.12) : Colors.transparent,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: _iconWidget(cat.id, isSelected),
             ),
+          ),
           );
         }).toList(),
       ),
