@@ -66,4 +66,8 @@ class AnalyticsService {
   /// 챗봇 질문. local = 기기에서 처리됐는지
   static Future<void> chatQuery({required bool local, required int results}) =>
       _log('chat_query', {'local': local ? 1 : 0, 'results': results});
+
+  /// 공유 버튼 사용. from = hub|chat, type = 분류 또는 answer (내용은 보내지 않음)
+  static Future<void> itemShared({required String from, required String type}) =>
+      _log('item_shared', {'from': from, 'type': type});
 }

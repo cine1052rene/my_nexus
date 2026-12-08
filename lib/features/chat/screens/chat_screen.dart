@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/chat_provider.dart';
 import '../models/chat_message.dart';
@@ -6,6 +7,7 @@ import '../widgets/chat_link_list.dart';
 import '../widgets/chat_suggestions.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../../shared/utils/plain_text.dart';
+import '../../../shared/services/share_text.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   const ChatScreen({super.key});
@@ -240,6 +242,8 @@ class _MessageBubble extends StatelessWidget {
           _bubbleRow(isUser, isLoading),
           if (msg.isLocal && !isLoading) const _LocalBadge(),
           if (msg.hasLinks) ChatLinkList(links: msg.links),
+          if (!isUser && !isLoading && !msg.isStreaming && !msg.isError)
+            _AnswerActions(msg: msg),
         ],
       ),
     );
@@ -305,6 +309,49 @@ class _MessageBubble extends StatelessWidget {
         ),
         if (isUser) const SizedBox(width: 8),
       ],
+    );
+  }
+}
+
+// ── 답변 아래 공유·복사 ──────────────────────────────────────
+class _AnswerActions extends StatelessWidget {
+  final ChatMessage msg;
+  const _AnswerActions({required this.msg});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextButton.styleFrom(
+      foregroundColor: Colors.grey[600],
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      minimumSize: const Size(0, 32),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: const TextStyle(fontSize: 12),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(left: 30, top: 2),
+      child: Row(children: [
+        TextButton.icon(
+          style: style,
+          onPressed: () => ShareText.shareChat(msg),
+          icon: const Icon(Icons.share_outlined, size: 15),
+          label: const Text('공유'),
+        ),
+        TextButton.icon(
+          style: style,
+          onPressed: () async {
+            await Clipboard.setData(
+                ClipboardData(text: ShareText.forChat(msg)));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('복사했어요'),
+                duration: Duration(seconds: 1),
+              ));
+            }
+          },
+          icon: const Icon(Icons.copy_rounded, size: 15),
+          label: const Text('복사'),
+        ),
+      ]),
     );
   }
 }
