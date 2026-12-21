@@ -52,6 +52,30 @@ void main() {
     repo.dispose();
   });
 
+  test('여러 개 한 번에 분류 (묶음 쓰기)', () async {
+    final repo = LinkRepository('u1', db: db);
+    await repo.ensureStarted();
+    await repo.add(_item('m1'));
+    await repo.add(_item('m2'));
+    await repo.updateMany(['m1', 'm2'], {'intent': 'cook'});
+    expect(repo.items.every((l) => l.intent == 'cook'), isTrue);
+    expect((await db.doc('users/u1/links/m2').get())['intent'], 'cook');
+    repo.dispose();
+  });
+
+  test('지우기 전 숨김·되돌리기는 서버를 건드리지 않는다', () async {
+    final repo = LinkRepository('u1', db: db);
+    await repo.ensureStarted();
+    final x = _item('h');
+    await repo.add(x);
+    repo.hideLocally(['h']);
+    expect(repo.items, isEmpty);
+    expect((await db.doc('users/u1/links/h').get()).exists, isTrue);
+    repo.restoreLocally([x]);
+    expect(repo.items.single.id, 'h');
+    repo.dispose();
+  });
+
   test('중복 확인은 폰 목록에서 (키 또는 주소)', () async {
     final repo = LinkRepository('u1', db: db);
     await repo.ensureStarted();

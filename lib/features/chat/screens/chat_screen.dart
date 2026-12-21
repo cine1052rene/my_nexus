@@ -241,7 +241,13 @@ class _MessageBubble extends StatelessWidget {
         children: [
           _bubbleRow(isUser, isLoading),
           if (msg.isLocal && !isLoading) const _LocalBadge(),
-          if (msg.hasLinks) ChatLinkList(links: msg.links),
+          if (msg.hasLinks)
+            ChatLinkList(
+              links: msg.links,
+              showActions: msg.isLocal,
+              totalMatched: msg.totalMatched,
+              sortScope: msg.sortScope,
+            ),
           if (!isUser && !isLoading && !msg.isStreaming && !msg.isError)
             _AnswerActions(msg: msg),
         ],

@@ -4,6 +4,8 @@ import 'package:my_nexus/features/chat/services/chat_query_executor.dart';
 import 'package:my_nexus/features/chat/services/chat_query_parser.dart';
 import 'package:my_nexus/features/chat/widgets/chat_suggestions.dart';
 import 'package:my_nexus/features/hub/models/link_item.dart';
+import 'package:my_nexus/features/hub/screens/sort_screen.dart';
+import 'package:my_nexus/features/hub/services/intent_suggester.dart';
 
 LinkItem _l(String id,
         {String? intent, bool keep = false, String? status, String title = '제목'}) =>
@@ -65,5 +67,29 @@ void main() {
     final ai = s.where((x) => !ChatQueryParser.parse(x.text).isLocal).toList();
     expect(ai.length, 1);
     expect(ai.single.text, contains('정리해줘'));
+  });
+
+  test('분류 안 된 링크 → 기기 처리 + 정리 화면 범위', () {
+    final q = ChatQueryParser.parse('분류 안 된 링크 보여줘');
+    expect(q.unclassifiedOnly, isTrue);
+    expect(q.isLocal, isTrue);
+    expect(q.sortScope, SortScope.unclassified);
+    expect(ChatQueryExecutor.run(q, all).links.map((l) => l.id), ['c']);
+    expect(ChatQueryParser.parse('요리로 저장한 링크 보여줘').sortScope, LinkIntent.cook);
+    expect(ChatQueryParser.parse('오래 보관 표시한 링크 보여줘').sortScope, SortScope.keep);
+  });
+
+  test('정리 화면 범위 판정', () {
+    expect(SortScope.matches(all[2], SortScope.unclassified), isTrue);
+    expect(SortScope.matches(all[0], SortScope.unclassified), isFalse);
+    expect(SortScope.matches(all[1], SortScope.keep), isTrue);
+    expect(SortScope.matches(all[1], LinkIntent.buy), isTrue);
+  });
+
+  test('제목으로 분류 추천 — 확실할 때만', () {
+    expect(IntentSuggester.suggest(_l('x', title: '백종원 김치찌개 황금 레시피')), LinkIntent.cook);
+    expect(IntentSuggester.suggest(_l('x', title: '쿠팡 최저가 핫딜 모음')), LinkIntent.buy);
+    expect(IntentSuggester.suggest(_l('x', title: '파이썬 코딩 강의 1강')), LinkIntent.study);
+    expect(IntentSuggester.suggest(_l('x', title: '오늘의 브이로그')), isNull);
   });
 }

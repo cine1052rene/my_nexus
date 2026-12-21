@@ -18,6 +18,12 @@ class ChatMessage {
   /// 텍스트가 일부 보이더라도 이 동안은 다음 질문을 받지 않는다.
   final bool isStreaming;
 
+  /// 조건에 맞는 전체 개수 (links는 일부일 수 있음) — 정리 화면 안내용
+  final int totalMatched;
+
+  /// 이 결과를 정리 화면에서 이어 볼 때의 범위 (SortScope 키). null이면 버튼 없음
+  final String? sortScope;
+
   const ChatMessage({
     required this.text,
     required this.role,
@@ -26,6 +32,8 @@ class ChatMessage {
     this.links = const [],
     this.isLocal = false,
     this.isStreaming = false,
+    this.totalMatched = 0,
+    this.sortScope,
   });
 
   bool get isUser => role == MessageRole.user;

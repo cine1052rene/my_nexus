@@ -313,6 +313,7 @@ class ChatQueryParser {
       range: range,
       subjectId: subjectId,
       intent: filters.intent,
+      unclassifiedOnly: filters.unclassifiedOnly,
       keepOnly: filters.keepOnly,
       unseenOnly: filters.unseenOnly,
     );

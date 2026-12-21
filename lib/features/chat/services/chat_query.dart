@@ -61,6 +61,9 @@ class ChatQuery {
   /// 저장 분류 ([LinkIntent]) — "요리로 저장한 링크"
   final String? intent;
 
+  /// 분류를 아직 안 고른 것만
+  final bool unclassifiedOnly;
+
   /// 📌 오래 보관 표시한 것만
   final bool keepOnly;
 
@@ -76,6 +79,7 @@ class ChatQuery {
     this.range,
     this.subjectId,
     this.intent,
+    this.unclassifiedOnly = false,
     this.keepOnly = false,
     this.unseenOnly = false,
   });
@@ -89,6 +93,11 @@ class ChatQuery {
   /// LLM이 필요하지만, 전체가 아닌 추려진 링크만 넘기면 되는가
   bool get needsLlm => action == QueryAction.summarize;
 
+  /// 결과를 정리 화면에서 이어서 볼 때의 범위 키 (SortScope와 같은 값)
+  String get sortScope => unclassifiedOnly
+      ? 'none'
+      : intent ?? (keepOnly ? 'keep' : (unseenOnly ? 'unseen' : 'all'));
+
   /// 카테고리·주제·키워드 중 하나라도 조건이 걸려 있는가
   bool get hasFilter =>
       categoryId != null ||
@@ -97,6 +106,7 @@ class ChatQuery {
       range != null ||
       subjectId != null ||
       intent != null ||
+      unclassifiedOnly ||
       keepOnly ||
       unseenOnly;
 

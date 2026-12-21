@@ -77,7 +77,10 @@ class ChatQueryExecutor {
     if (q.range != null && !q.range!.contains(l.createdAt)) return false;
     if (q.subjectId != null && !matchesSubject(l, q.subjectId!)) return false;
     return ChatLinkFilters.matches(l,
-        intent: q.intent, keepOnly: q.keepOnly, unseenOnly: q.unseenOnly);
+        intent: q.intent,
+        unclassifiedOnly: q.unclassifiedOnly,
+        keepOnly: q.keepOnly,
+        unseenOnly: q.unseenOnly);
   }
 
   /// 링크 내용이 그 플랫폼(운영·제작 등)에 관한 것인가 — URL은 보지 않는다
@@ -265,7 +268,10 @@ class ChatQueryExecutor {
       if (kw.isNotEmpty) parts.add(kw.first.label);
     }
     parts.addAll(ChatLinkFilters.labels(
-        intent: q.intent, keepOnly: q.keepOnly, unseenOnly: q.unseenOnly));
+        intent: q.intent,
+        unclassifiedOnly: q.unclassifiedOnly,
+        keepOnly: q.keepOnly,
+        unseenOnly: q.unseenOnly));
     if (parts.isEmpty) return '링크';
     return '${parts.join(' ')} 링크';
   }

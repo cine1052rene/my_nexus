@@ -198,6 +198,44 @@ class LinkRepository {
     await _col.doc(id).update({...fields, 'updatedAt': _serverNow()});
   }
 
+  /// 여러 항목에 같은 필드를 한 번에 — 화면 갱신 1번, 서버는 묶음 쓰기(500개씩)
+  Future<void> updateMany(Iterable<String> ids, Map<String, Object?> fields) async {
+    final list = ids.toList();
+    for (final id in list) {
+      final cur = _items[id];
+      if (cur == null) continue;
+      final merged = cur.toFirestore()
+        ..addAll(fields)
+        ..['updatedAt'] = DateTime.now();
+      _items[id] = LinkItem.fromMap(id, merged);
+    }
+    _emit();
+    for (var i = 0; i < list.length; i += 500) {
+      final batch = _col.firestore.batch();
+      for (final id in list.skip(i).take(500)) {
+        batch.update(_col.doc(id), {...fields, 'updatedAt': _serverNow()});
+      }
+      await batch.commit();
+    }
+  }
+
+  /// 지우기 전 잠깐 숨김 (되돌리기용) — 서버는 그대로.
+  /// 앱이 그 사이 꺼지면 다음 동기화 때 다시 나타난다 (지워지는 쪽보다 안전)
+  void hideLocally(Iterable<String> ids) {
+    for (final id in ids) {
+      _items.remove(id);
+    }
+    _emit();
+  }
+
+  /// 숨긴 항목 되살리기 (되돌리기)
+  void restoreLocally(Iterable<LinkItem> items) {
+    for (final i in items) {
+      _items[i.id] = i;
+    }
+    _emit();
+  }
+
   Future<void> delete(String id) async {
     _items.remove(id);
     _emit();

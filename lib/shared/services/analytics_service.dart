@@ -74,4 +74,8 @@ class AnalyticsService {
   /// 📌 오래 보관 표시·해제. via = saved(저장 직후)|menu|edit
   static Future<void> keepToggled({required bool keep, required String via}) =>
       _log('keep_toggled', {'keep': keep ? 1 : 0, 'via': via});
+
+  /// 여러 개 한꺼번에 처리 (정리 화면·챗봇 결과). action = intent_xxx|keep|unkeep|delete
+  static Future<void> bulkAction({required String action, required int count}) =>
+      _log('bulk_action', {'action': action, 'count': count});
 }

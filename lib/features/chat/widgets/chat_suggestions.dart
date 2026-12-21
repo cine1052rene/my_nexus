@@ -15,6 +15,7 @@ class ChatSuggestion {
 /// [now]는 예전 날짜 예시용으로 남겨 둔다 (지금은 상대 기간만 씀).
 List<ChatSuggestion> buildChatSuggestions(DateTime now) {
   return const [
+    ChatSuggestion('🏷️', '분류 안 된 링크 보여줘', '목록·한 장씩 정리로 이어져요 (기기 처리 · 무료)'),
     ChatSuggestion('👀', '아직 안 본 링크 보여줘', '쌓여만 있는 것부터 (기기 처리 · 무료)'),
     ChatSuggestion('🍳', '요리로 저장한 링크 보여줘', '분류로 찾기 (기기 처리 · 무료)'),
     ChatSuggestion('🛒', '살 것으로 저장한 링크 몇 개야?', '분류별 개수 (기기 처리 · 무료)'),

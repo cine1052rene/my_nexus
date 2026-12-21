@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/link_item.dart';
 import '../providers/hub_provider.dart';
 import '../widgets/link_card.dart';
+import 'sort_screen.dart';
 import '../widgets/add_link_sheet.dart';
 import '../widgets/curation_sheet.dart';
 import '../../../core/constants/app_constants.dart';
@@ -171,6 +172,11 @@ class _HubScreenState extends ConsumerState<HubScreen> {
                   onPressed: () => ref
                       .read(hubUnseenOnlyProvider.notifier)
                       .update((v) => !v),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.checklist_rtl),
+                  tooltip: '정리하기',
+                  onPressed: () => SortScreen.open(context),
                 ),
                 IconButton(
                   icon: const Icon(Icons.search),

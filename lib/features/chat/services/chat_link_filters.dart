@@ -8,15 +8,20 @@ import '../../hub/models/link_item.dart';
 
 class LinkFilterMatch {
   final String? intent;
+  final bool unclassifiedOnly;
   final bool keepOnly;
   final bool unseenOnly;
 
   /// 찾은 표현을 지운 나머지 문장 — 키워드로 다시 잡히지 않게
   final String rest;
   const LinkFilterMatch(
-      {this.intent, this.keepOnly = false, this.unseenOnly = false, required this.rest});
+      {this.intent,
+      this.unclassifiedOnly = false,
+      this.keepOnly = false,
+      this.unseenOnly = false,
+      required this.rest});
 
-  bool get any => intent != null || keepOnly || unseenOnly;
+  bool get any => intent != null || unclassifiedOnly || keepOnly || unseenOnly;
 }
 
 class ChatLinkFilters {
@@ -37,10 +42,18 @@ class ChatLinkFilters {
   static final _keep = RegExp(
       r'(?:📌|오래\s*보관|장기\s*보관|보관\s*(?:표시|중)|지우지\s*말(?:\s*것)?)'
       r'(?:\s*(?:으로|로)?\s*(?:표시|체크|저장|해\s*둔|해둔)한?)?');
+  static final _unclassified =
+      RegExp(r'분류\s*(?:안\s*(?:된|한)|없는|안된|안한)|미분류|분류되지\s*않은');
   static final _unseen = RegExp(r'(?:아직\s*)?안\s*본|못\s*본|안\s*읽은');
 
   static LinkFilterMatch detect(String text) {
     var rest = text;
+    var unclassifiedOnly = false;
+    final uc = _unclassified.firstMatch(rest);
+    if (uc != null) {
+      unclassifiedOnly = true;
+      rest = rest.replaceRange(uc.start, uc.end, ' ');
+    }
     String? intent;
     for (final e in _intentPatterns.entries) {
       final m = e.value.firstMatch(rest);
@@ -63,12 +76,20 @@ class ChatLinkFilters {
       rest = rest.replaceRange(u.start, u.end, ' ');
     }
     return LinkFilterMatch(
-        intent: intent, keepOnly: keepOnly, unseenOnly: unseenOnly, rest: rest);
+        intent: intent,
+        unclassifiedOnly: unclassifiedOnly,
+        keepOnly: keepOnly,
+        unseenOnly: unseenOnly,
+        rest: rest);
   }
 
   static bool matches(LinkItem l,
-      {String? intent, bool keepOnly = false, bool unseenOnly = false}) {
+      {String? intent,
+      bool unclassifiedOnly = false,
+      bool keepOnly = false,
+      bool unseenOnly = false}) {
     if (intent != null && l.intent != intent) return false;
+    if (unclassifiedOnly && l.intent != null) return false;
     if (keepOnly && !l.keep) return false;
     // 안 봄 = 새로 저장 후 아직 안 연 것 (1.1.0 이전 항목은 기록이 없어 제외)
     if (unseenOnly && l.status != LinkStatus.unseen) return false;
@@ -77,8 +98,12 @@ class ChatLinkFilters {
 
   /// 답변 문구용 — "🍳 요리 · 📌 보관 · 안 본"
   static List<String> labels(
-      {String? intent, bool keepOnly = false, bool unseenOnly = false}) => [
+      {String? intent,
+      bool unclassifiedOnly = false,
+      bool keepOnly = false,
+      bool unseenOnly = false}) => [
         if (unseenOnly) '안 본',
+        if (unclassifiedOnly) '분류 안 된',
         if (intent != null) LinkIntent.labels[intent]!,
         if (keepOnly) '📌 보관',
       ];

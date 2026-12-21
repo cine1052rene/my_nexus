@@ -154,6 +154,8 @@ class ChatNotifier extends Notifier<List<ChatMessage>> {
             timestamp: DateTime.now(),
             links: result.links,
             isLocal: true,
+            totalMatched: result.totalMatched,
+            sortScope: result.links.isEmpty ? null : query.sortScope,
           ),
         );
         return;
@@ -206,6 +208,34 @@ class ChatNotifier extends Notifier<List<ChatMessage>> {
           isError: true,
         ),
       );
+    }
+  }
+
+  /// 챗봇 결과에서 고른 링크만 AI로 묶어 정리 (처리 버튼 '✨ 요약') — 1회 차감
+  Future<void> summarizeLinks(List<LinkItem> links) async {
+    if (links.isEmpty || ref.read(isChatLoadingProvider)) return;
+    final picked = links.take(20).toList(); // 토큰 상한 (질문 요약과 같은 20개)
+    final question = '고른 링크 ${picked.length}개를 묶어서 정리해줘';
+    state = [
+      ...state,
+      ChatMessage(text: question, role: MessageRole.user, timestamp: DateTime.now()),
+      ChatMessage(text: '', role: MessageRole.bot, timestamp: DateTime.now()),
+    ];
+    try {
+      AnalyticsService.chatQuery(local: false, results: picked.length);
+      await _streamAnswer(
+        prompt: AiPrompts.hubSummarize(
+            question: question, linksText: _formatLinks(picked)),
+        history: const [],
+        links: picked,
+      );
+    } catch (e) {
+      _replaceLast(ChatMessage(
+        text: '오류가 발생했어요: ${e.toString()}',
+        role: MessageRole.bot,
+        timestamp: DateTime.now(),
+        isError: true,
+      ));
     }
   }
 
