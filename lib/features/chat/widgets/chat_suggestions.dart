@@ -10,21 +10,19 @@ class ChatSuggestion {
   const ChatSuggestion(this.icon, this.text, this.hint, {this.placeholder});
 }
 
-/// 2026-11-27 — 카테고리별 목록·개수는 DB허브 정렬로 충분해서 예시에서 뺐다.
-/// 대신 주 1회 돌아보기(관심 분포), 주제 정리(AI), 기간 조회를 보여준다.
+/// 2026-12-21 — 예시는 대부분 **기기 처리(AI 토큰 0)** 질문으로 채운다.
+/// 분류(요리·살 것)·📌 보관·안 본 것·관심 분포·기간 조회 + AI 정리 1개.
+/// [now]는 예전 날짜 예시용으로 남겨 둔다 (지금은 상대 기간만 씀).
 List<ChatSuggestion> buildChatSuggestions(DateTime now) {
-  // 날짜 예시는 늘 지난달로 — 하드코딩하면 해가 바뀌어 엉뚱한 날짜가 된다
-  final prevMonth = DateTime(now.year, now.month - 1, 1).month;
-  return [
-    const ChatSuggestion(
-        '📊', '이번 주 관심 분포 정리해줘', '주 1회 · 주제·출처·키워드 분포 (기기 처리)'),
-    const ChatSuggestion(
-        '✨', 'ㅇㅇ 관련 링크 정리해줘', 'ㅇㅇ에 주제를 넣어요 · AI가 내용을 묶어 정리',
+  return const [
+    ChatSuggestion('👀', '아직 안 본 링크 보여줘', '쌓여만 있는 것부터 (기기 처리 · 무료)'),
+    ChatSuggestion('🍳', '요리로 저장한 링크 보여줘', '분류로 찾기 (기기 처리 · 무료)'),
+    ChatSuggestion('🛒', '살 것으로 저장한 링크 몇 개야?', '분류별 개수 (기기 처리 · 무료)'),
+    ChatSuggestion('📌', '오래 보관 표시한 링크 보여줘', '지우지 않을 것 모아 보기 (기기 처리 · 무료)'),
+    ChatSuggestion('📊', '이번 주 관심 분포 정리해줘', '주제·출처·키워드 분포 (기기 처리 · 무료)'),
+    ChatSuggestion('📅', '지난주에 유튜브에서 저장한 링크 보여줘', '기간 + 출처로 찾기 (기기 처리 · 무료)'),
+    ChatSuggestion('✨', 'ㅇㅇ 관련 링크 정리해줘', 'ㅇㅇ에 주제를 넣어요 · AI가 묶어 정리 (1회 사용)',
         placeholder: 'ㅇㅇ'),
-    const ChatSuggestion(
-        '📅', '지난주에 유튜브에서 저장한 링크 보여줘', '기간 + 출처로 찾기 (기기 처리)'),
-    ChatSuggestion('🗓️', '$prevMonth월 1일부터 15일까지 저장한 링크 보여줘',
-        '날짜 범위로 찾기 (기기 처리)'),
   ];
 }
 

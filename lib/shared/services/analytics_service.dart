@@ -70,4 +70,8 @@ class AnalyticsService {
   /// 공유 버튼 사용. from = hub|chat, type = 분류 또는 answer (내용은 보내지 않음)
   static Future<void> itemShared({required String from, required String type}) =>
       _log('item_shared', {'from': from, 'type': type});
+
+  /// 📌 오래 보관 표시·해제. via = saved(저장 직후)|menu|edit
+  static Future<void> keepToggled({required bool keep, required String via}) =>
+      _log('keep_toggled', {'keep': keep ? 1 : 0, 'via': via});
 }

@@ -39,8 +39,9 @@ void main() {
     await repo.add(_item('x'));
     expect(repo.items.single.id, 'x');
 
-    await repo.update('x', {'intent': 'try'});
-    expect(repo.items.single.intent, 'try');
+    await repo.update('x', {'intent': 'try', 'keep': true});
+    expect(repo.items.single.intent, 'check'); // 옛 값은 새 분류로 읽힌다
+    expect(repo.items.single.keep, isTrue);
     final doc = await db.doc('users/u1/links/x').get();
     expect(doc['intent'], 'try');
     expect(doc['updatedAt'], isA<Timestamp>()); // 서버 시각으로 기록

@@ -33,7 +33,8 @@ class _AddLinkSheetState extends ConsumerState<AddLinkSheet> {
   String? _fetchedThumb;
   String? _fetchedDesc;      // og:description (1.1.0부터 저장)
   String? _status;           // 편집 시 상태
-  String? _intent;           // 편집 시 저장 이유
+  String? _intent;           // 편집 시 분류
+  bool _keep = false;        // 편집 시 📌 오래 보관
 
   bool get _isEdit => widget.editItem != null;
 
@@ -51,6 +52,7 @@ class _AddLinkSheetState extends ConsumerState<AddLinkSheet> {
       _fetchedThumb     = e.thumbnailUrl;
       _status           = e.status;
       _intent           = e.intent;
+      _keep             = e.keep;
       // 기존 태그에서 YouTube 키워드 복원
       if (_category == 'youtube') {
         for (final kw in YoutubeKeyword.all_list) {
@@ -142,6 +144,7 @@ class _AddLinkSheetState extends ConsumerState<AddLinkSheet> {
         description: _fetchedDesc,
         status: _status,
         intent: _intent,
+        keep: _keep,
       ));
     } else {
       // 같은 콘텐츠를 이미 저장했으면 먼저 알려준다
@@ -256,6 +259,8 @@ class _AddLinkSheetState extends ConsumerState<AddLinkSheet> {
                     intent: _intent,
                     onStatus: (s) => setState(() => _status = s),
                     onIntent: (i) => setState(() => _intent = i),
+                    keep: _keep,
+                    onKeep: (k) => setState(() => _keep = k),
                   ),
 
                 // 카테고리

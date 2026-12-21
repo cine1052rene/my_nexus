@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/link_item.dart';
 import 'hub_item_opener.dart';
 import 'link_status_widgets.dart';
+import 'link_card_menu.dart';
 import '../../../shared/services/share_text.dart';
 import '../../../core/constants/app_constants.dart';
 
@@ -112,7 +113,7 @@ class _ListCard extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         _SourceIcon(category: item.category),
-                        _Menu(onShare: () => ShareText.shareLink(item), onEdit: onEdit, onDelete: onDelete, onCurate: onCurate, iconSize: 16),
+                        LinkCardMenu(keep: item.keep, onKeep: () => toggleKeep(context, item), onShare: () => ShareText.shareLink(item), onEdit: onEdit, onDelete: onDelete, onCurate: onCurate, iconSize: 16),
                       ],
                     ),
                   ],
@@ -198,6 +199,11 @@ class _GridCard extends StatelessWidget {
             onTap: () { Navigator.pop(sheetCtx); ShareText.shareLink(item); },
           ),
           ListTile(
+            leading: Icon(item.keep ? Icons.push_pin : Icons.push_pin_outlined),
+            title: Text(item.keep ? '오래 보관 해제' : '📌 오래 보관'),
+            onTap: () { Navigator.pop(sheetCtx); toggleKeep(context, item); },
+          ),
+          ListTile(
             leading: const Icon(Icons.school_outlined),
             title: const Text('큐레이션'),
             onTap: () { Navigator.pop(sheetCtx); onCurate(); },
@@ -275,7 +281,9 @@ class _GridCard extends StatelessWidget {
                       SizedBox(
                         width: 30,
                         height: 24,
-                        child: _Menu(
+                        child: LinkCardMenu(
+                          keep: item.keep,
+                          onKeep: () => toggleKeep(context, item),
                           onShare: () => ShareText.shareLink(item),
                           onEdit: onEdit, onDelete: onDelete, onCurate: onCurate,
                           iconSize: 16,
@@ -339,7 +347,7 @@ class _CompactRow extends StatelessWidget {
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               LinkStatusBadge(item: item),
             ])),
-            _Menu(onShare: () => ShareText.shareLink(item), onEdit: onEdit, onDelete: onDelete, onCurate: onCurate, iconSize: 16),
+            LinkCardMenu(keep: item.keep, onKeep: () => toggleKeep(context, item), onShare: () => ShareText.shareLink(item), onEdit: onEdit, onDelete: onDelete, onCurate: onCurate, iconSize: 16),
           ]),
         ),
       ),
@@ -433,38 +441,3 @@ class _Placeholder extends StatelessWidget {
 }
 
 // ── 공통 팝업 메뉴 ─────────────────────────────────────────────────
-class _Menu extends StatelessWidget {
-  final VoidCallback onShare;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-  final VoidCallback onCurate;
-  final double iconSize;
-  final Color? iconColor;
-  const _Menu({
-    required this.onShare,
-    required this.onEdit,
-    required this.onDelete,
-    required this.onCurate,
-    this.iconSize = 18,
-    this.iconColor,
-  });
-
-  @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
-    iconSize: iconSize,
-    padding: EdgeInsets.zero,
-    icon: Icon(Icons.more_vert, size: iconSize, color: iconColor),
-    onSelected: (v) {
-      if (v == 'share')  onShare();
-      if (v == 'curate') onCurate();
-      if (v == 'edit')   onEdit();
-      if (v == 'delete') onDelete();
-    },
-    itemBuilder: (_) => [
-      const PopupMenuItem(value: 'share',  child: Text('📤 공유')),
-      const PopupMenuItem(value: 'curate', child: Text('🎓 큐레이션')),
-      const PopupMenuItem(value: 'edit',   child: Text('✏️ 수정')),
-      const PopupMenuItem(value: 'delete', child: Text('🗑️ 삭제')),
-    ],
-  );
-}

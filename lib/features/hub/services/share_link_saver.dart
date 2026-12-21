@@ -130,7 +130,8 @@ class ShareLinkSaver {
         emoji: categoryEmoji(category),
         item: saved,
         onEdit: () => onEdit(saved),
-        onIntent: (i) => notifier.setFields(saved.id, {'intent': i}));
+        onIntent: (i) => notifier.setFields(saved.id, {'intent': i}),
+        onKeep: (k) => notifier.setFields(saved.id, {'keep': k}));
 
     // ③ 뒤에서 진짜 제목·썸네일·설명 채우기
     _fillMetadata(saved, url, category);

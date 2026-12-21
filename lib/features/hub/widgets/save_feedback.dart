@@ -5,7 +5,7 @@ import '../../../shared/services/analytics_service.dart';
 
 /// 저장 직후 알림 (1.1.0) — hub_screen에서 분리 (파일 500줄 제한).
 ///
-/// ① 새로 저장: 제목 + "왜 저장했어요?" 칩 4개. 고르지 않아도 사라지면 끝.
+/// ① 새로 저장: 제목 + 분류 칩 5개 + 📌 오래 보관. 고르지 않아도 사라지면 끝.
 /// ② 이미 저장된 링크: 새로 만들지 않고 언제 저장했는지 알려준다.
 ///    "잊어버리고 또 받아온다"를 그 자리에서 끊는 장치.
 class SaveFeedback {
@@ -17,40 +17,53 @@ class SaveFeedback {
     required LinkItem item,
     required VoidCallback onEdit,
     required void Function(String intent) onIntent,
+    required void Function(bool keep) onKeep,
   }) {
+    // 분류와 📌 보관을 함께 고를 수 있게 알림을 닫지 않고 선택만 표시한다
+    String? picked;
+    var keep = false;
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
-      duration: const Duration(seconds: 6),
+      duration: const Duration(seconds: 8),
       action: SnackBarAction(label: '편집', onPressed: onEdit),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('$emoji 저장됨: ${item.title}',
-              maxLines: 1, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final e in LinkIntent.labels.entries)
+      content: StatefulBuilder(
+        builder: (context, setState) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$emoji 저장됨: ${item.title}',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final e in LinkIntent.labels.entries)
+                  _IntentChip(
+                    label: e.value,
+                    selected: picked == e.key,
+                    onTap: () {
+                      if (picked == e.key) return;
+                      onIntent(e.key);
+                      AnalyticsService.intentPicked(e.key);
+                      setState(() => picked = e.key);
+                    },
+                  ),
                 _IntentChip(
-                  label: e.value,
+                  label: '📌 오래 보관',
+                  selected: keep,
                   onTap: () {
-                    onIntent(e.key);
-                    AnalyticsService.intentPicked(e.key);
-                    messenger.hideCurrentSnackBar();
-                    messenger.showSnackBar(SnackBar(
-                      behavior: SnackBarBehavior.floating,
-                      duration: const Duration(milliseconds: 1200),
-                      content: Text('${e.value}(으)로 표시했어요'),
-                    ));
+                    keep = !keep;
+                    onKeep(keep);
+                    AnalyticsService.keepToggled(keep: keep, via: 'saved');
+                    setState(() {});
                   },
                 ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     ));
   }
@@ -92,12 +105,16 @@ class SaveFeedback {
 
 class _IntentChip extends StatelessWidget {
   final String label;
+  final bool selected;
   final VoidCallback onTap;
-  const _IntentChip({required this.label, required this.onTap});
+  const _IntentChip(
+      {required this.label, required this.onTap, this.selected = false});
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.white.withValues(alpha: 0.14),
+        color: selected
+            ? const Color(0xFF6C63FF)
+            : Colors.white.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),

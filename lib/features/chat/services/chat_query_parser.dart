@@ -2,6 +2,7 @@ import '../../../core/constants/app_constants.dart';
 import 'chat_date_range.dart';
 import 'chat_query.dart';
 import 'chat_query_vocab.dart';
+import 'chat_link_filters.dart';
 
 /// 자연어 질문 → [ChatQuery] 변환기.
 ///
@@ -220,7 +221,9 @@ class ChatQueryParser {
     // 날짜 표현은 기간으로 떼어내고, 나머지 문장(body)으로 키워드를 뽑는다
     final dateMatch = ChatDateParser.parse(text, now: now);
     final range = dateMatch?.range;
-    final body = dateMatch?.rest ?? text;
+    // 분류·보관·안 봄 표현도 떼어낸다 (조건으로 쓰고 키워드에서는 뺀다)
+    final filters = ChatLinkFilters.detect(dateMatch?.rest ?? text);
+    final body = filters.rest;
 
     final platform = _findCategory(body);
     final hasLinkNoun = _linkNouns.any((n) => text.contains(n));
@@ -228,7 +231,7 @@ class ChatQueryParser {
 
     // ── 게이트: 링크 문맥이 확인되지 않으면 LLM에게 넘긴다 ──
     // "요리 잘하는 법 알려줘" 같은 일반 질문을 가로채지 않기 위함.
-    if (platform == null && !hasLinkNoun && !wantsInterests) {
+    if (platform == null && !hasLinkNoun && !wantsInterests && !filters.any) {
       return ChatQuery.unknown;
     }
 
@@ -288,7 +291,8 @@ class ChatQueryParser {
         subjectId != null ||
         topicId != null ||
         keywords.isNotEmpty ||
-        range != null;
+        range != null ||
+        filters.any;
 
     // ── 2차 게이트: 조건 없는 약한 매칭은 LLM에게 넘긴다 ──
     // "링크 저장하는 법 알려줘"의 '알려'가 목록 요청으로 오인되면 안 된다.
@@ -308,6 +312,9 @@ class ChatQueryParser {
       limit: limit,
       range: range,
       subjectId: subjectId,
+      intent: filters.intent,
+      keepOnly: filters.keepOnly,
+      unseenOnly: filters.unseenOnly,
     );
   }
 

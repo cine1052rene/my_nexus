@@ -23,6 +23,9 @@ class LinkItem {
   /// 저장한 이유 — [LinkIntent]. null = 고르지 않음
   final String? intent;
 
+  /// 📌 오래 보관 — 분류와 별개. true면 오래돼도 자동 정리 대상에서 빠진다
+  final bool keep;
+
   const LinkItem({
     required this.id,
     required this.url,
@@ -38,6 +41,7 @@ class LinkItem {
     this.urlKey,
     this.status,
     this.intent,
+    this.keep = false,
   });
 
   // YouTube 여부 판단
@@ -78,7 +82,8 @@ class LinkItem {
       updatedAt: _time(d['updatedAt']),
       urlKey: d['urlKey'] as String?,
       status: d['status'] as String?,
-      intent: d['intent'] as String?,
+      intent: LinkIntent.normalize(d['intent'] as String?),
+      keep: d['keep'] == true,
     );
   }
 
@@ -103,6 +108,7 @@ class LinkItem {
     if (urlKey != null) 'urlKey': urlKey,
     if (status != null) 'status': status,
     if (intent != null) 'intent': intent,
+    'keep': keep, // false도 기록 — 편집 저장(update)에서 해제가 반영되도록
   };
 
   LinkItem copyWith({
@@ -115,6 +121,7 @@ class LinkItem {
     String? notes,
     String? status,
     String? intent,
+    bool? keep,
   }) => LinkItem(
     id: id,
     url: url,
@@ -130,6 +137,7 @@ class LinkItem {
     urlKey: urlKey,
     status: status ?? this.status,
     intent: intent ?? this.intent,
+    keep: keep ?? this.keep,
   );
 }
 
@@ -149,13 +157,27 @@ class LinkStatus {
   };
 }
 
-/// 저장한 이유 (1.1.0) — 나중에 묶기·정리의 단서가 된다
+/// 저장한 이유 (1.2.0 개편) — 분류마다 나중에 정리되는 모양이 다르다.
+/// 요리=레시피 카드, 확인=안 본 것 목록, 공부=핵심 3줄, 요약=한 줄, 살 것=상품 메모
 class LinkIntent {
   LinkIntent._();
+  static const cook = 'cook';
+  static const check = 'check';
+  static const study = 'study';
+  static const summary = 'summary';
+  static const buy = 'buy';
+
   static const labels = {
-    'ref': '📌 참고',
-    'try': '🛠️ 해볼 것',
-    'buy': '🛒 살 것',
-    'study': '📚 공부',
+    cook: '🍳 요리',
+    check: '👀 내용 확인',
+    study: '📚 공부',
+    summary: '📝 단순 요약',
+    buy: '🛒 살 것',
   };
+
+  /// 1.1.x에 저장된 옛 값 → 새 분류 (참고·해볼 것은 '내용 확인'으로 합침)
+  static const _legacy = {'ref': check, 'try': check};
+
+  static String? normalize(String? v) =>
+      v == null ? null : (_legacy[v] ?? (labels.containsKey(v) ? v : null));
 }

@@ -58,6 +58,15 @@ class ChatQuery {
   /// 유튜브 운영·제작에 관한 링크. ("유튜브에서 저장한"이면 [categoryId])
   final String? subjectId;
 
+  /// 저장 분류 ([LinkIntent]) — "요리로 저장한 링크"
+  final String? intent;
+
+  /// 📌 오래 보관 표시한 것만
+  final bool keepOnly;
+
+  /// 아직 안 본 것만
+  final bool unseenOnly;
+
   const ChatQuery({
     required this.action,
     this.categoryId,
@@ -66,6 +75,9 @@ class ChatQuery {
     this.limit,
     this.range,
     this.subjectId,
+    this.intent,
+    this.keepOnly = false,
+    this.unseenOnly = false,
   });
 
   static const unknown = ChatQuery(action: QueryAction.unknown);
@@ -83,12 +95,16 @@ class ChatQuery {
       topicId != null ||
       keywords.isNotEmpty ||
       range != null ||
-      subjectId != null;
+      subjectId != null ||
+      intent != null ||
+      keepOnly ||
+      unseenOnly;
 
   @override
   String toString() =>
       'ChatQuery(action: $action, category: $categoryId, topic: $topicId, '
-      'subject: $subjectId, keywords: $keywords, limit: $limit, range: $range)';
+      'subject: $subjectId, keywords: $keywords, limit: $limit, range: $range, '
+      'intent: $intent, keep: $keepOnly, unseen: $unseenOnly)';
 }
 
 /// 로컬 쿼리 실행 결과
