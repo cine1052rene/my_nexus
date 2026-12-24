@@ -17,6 +17,7 @@ import '../../../shared/data/data_paths.dart';
 ///  2. 서버에는 "마지막으로 받은 것 이후 바뀐 문서"(updatedAt ≥ 기준점)만 구독한다
 ///  3. 하루 한 번(또는 당겨서 새로고침) 전체를 다시 받아 맞춘다 — 다른 기기에서
 ///     지운 항목, 구버전 앱이 updatedAt 없이 쓴 항목을 놓치지 않기 위한 안전망
+///     그 사이에도 앱을 켤 때 서버와 개수가 다르면 바로 전체를 다시 받는다
 ///  4. 저장·수정·삭제는 폰 목록에 즉시 반영하고 서버에도 바로 쓴다(백업 = 유실 없음)
 ///
 /// 분류(유튜브·인스타…) 필터는 서버가 아니라 이 목록에서 한다 — 탭 전환 비용 0.
@@ -38,6 +39,8 @@ class LinkRepository {
 
   /// 마지막으로 서버와 맞춘 시각 (화면 표시용)
   DateTime? lastSyncedAt;
+
+  bool _disposed = false;
 
   /// 최신순 현재 목록 (복사본 아님 — 수정하지 말 것)
   List<LinkItem> get items => _sorted;
@@ -67,7 +70,8 @@ class LinkRepository {
               DateTime.fromMillisecondsSinceEpoch(lastFull),
             ) >
             fullSyncInterval;
-    if (_items.isEmpty || stale) {
+    final needFull = _items.isEmpty || stale;
+    if (needFull) {
       await _fullSync(prefs);
     } else {
       _emit();
@@ -75,6 +79,35 @@ class LinkRepository {
 
     // ③ 이후로는 바뀐 것만
     _listenDelta();
+
+    // ④ 폰 목록을 그대로 믿은 경우, 서버와 개수가 맞는지 뒤에서 확인
+    if (!needFull) unawaited(verifyCount());
+  }
+
+  /// 폰 목록과 서버의 개수가 다르면 전체를 다시 받는다. 다시 받았으면 true.
+  ///
+  /// 폰 캐시가 일부만 남아 있어도 비어 있지만 않으면 하루 동안 그대로 보여줘서
+  /// 옛 링크가 사라진 것처럼 보일 수 있었다 (12-24 점검). 개수 집계는 1,000건당
+  /// 읽기 1회라 전체를 매번 받는 것보다 훨씬 싸다.
+  /// 방금 저장한 항목·아직 안 온 변경분 때문에 잠깐 어긋날 수 있어 [settle] 뒤 재확인한다.
+  Future<bool> verifyCount({Duration settle = const Duration(seconds: 4)}) async {
+    try {
+      if (await _countMatches()) return false;
+      await Future<void>.delayed(settle);
+      if (_disposed || await _countMatches() || _disposed) return false;
+      debugPrint('LinkRepository: 개수 불일치 → 전체 재동기화');
+      await _fullSync();
+      if (!_disposed) _listenDelta();
+      return true;
+    } catch (e) {
+      debugPrint('LinkRepository count check failed: $e'); // 오프라인 등
+      return false;
+    }
+  }
+
+  Future<bool> _countMatches() async {
+    final server = (await _col.count().get()).count;
+    return server == null || server == _items.length;
   }
 
   String get _fullSyncKey => 'links_full_sync_$uid';
@@ -243,6 +276,7 @@ class LinkRepository {
   }
 
   void dispose() {
+    _disposed = true;
     _deltaSub?.cancel();
     _changes.close();
   }

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../shared/services/link_metadata_service.dart';
 import '../../../shared/utils/youtube_utils.dart';
 
 class LinkItem {
@@ -74,7 +75,7 @@ class LinkItem {
       title: d['title'] ?? '',
       description: d['description'],
       thumbnailUrl: d['thumbnailUrl'],
-      category: d['category'] ?? 'etc',
+      category: _category(d),
       tags: List<String>.from(d['tags'] ?? []),
       summary: d['summary'],
       notes: d['notes'],
@@ -85,6 +86,14 @@ class LinkItem {
       intent: LinkIntent.normalize(d['intent'] as String?),
       keep: d['keep'] == true,
     );
+  }
+
+  /// 깃허브 분류(1.2.0)가 생기기 전 '기타'로 저장된 깃허브 링크를 읽을 때 옮긴다.
+  /// 구버전 앱이 앞으로 '기타'로 저장하는 것도 같이 잡혀서 서버 일괄 수정이 필요 없다.
+  static String _category(Map<String, dynamic> d) {
+    final c = d['category'] as String? ?? 'etc';
+    if (c != 'etc') return c;
+    return detectLinkCategory(d['url'] as String? ?? '') == 'github' ? 'github' : c;
   }
 
   /// Firestore Timestamp·DateTime 둘 다 받는다 (서버 시각이 아직 안 정해졌으면 null)

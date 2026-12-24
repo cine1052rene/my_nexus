@@ -22,6 +22,7 @@ class ChatQueryParser {
     'facebook': ['페이스북', '페북', 'facebook', 'fb'],
     'twitter': ['트위터', '트윗', 'twitter'],
     'naver': ['네이버', 'naver'],
+    'github': ['깃허브', '깃헙', '기트허브', 'github'],
     'etc': ['기타', '그 외', '그외'],
   };
 

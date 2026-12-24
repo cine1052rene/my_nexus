@@ -76,6 +76,18 @@ void main() {
     repo.dispose();
   });
 
+  test('폰 목록이 일부만 남으면 개수 비교로 전체를 다시 받는다', () async {
+    final repo = LinkRepository('u1', db: db);
+    await repo.ensureStarted();
+    await repo.add(_item('a'));
+    await repo.add(_item('b'));
+    expect(await repo.verifyCount(settle: Duration.zero), isFalse); // 같으면 그대로
+    repo.hideLocally(['a']); // 폰에서만 빠진 상태
+    expect(await repo.verifyCount(settle: Duration.zero), isTrue);
+    expect(repo.items.length, 2);
+    repo.dispose();
+  });
+
   test('중복 확인은 폰 목록에서 (키 또는 주소)', () async {
     final repo = LinkRepository('u1', db: db);
     await repo.ensureStarted();

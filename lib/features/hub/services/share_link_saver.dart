@@ -185,6 +185,7 @@ class ShareLinkSaver {
         'facebook': '👥',
         'twitter': '🐦',
         'naver': '🟢',
+        'github': '🐙',
         'etc': '🔗',
       }[category] ??
       '🔗';

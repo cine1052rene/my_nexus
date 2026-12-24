@@ -13,6 +13,8 @@ void main() {
     expect(detectLinkCategory('https://x.com/a/status/1'), 'twitter');
     expect(detectLinkCategory('https://t.co/abc'), 'twitter');
     expect(detectLinkCategory('https://m.blog.naver.com/a/1'), 'naver');
+    expect(detectLinkCategory('https://github.com/a/b'), 'github');
+    expect(detectLinkCategory('https://gist.github.com/a/1'), 'github');
   });
 
   test('글자만 겹치는 일반 사이트는 기타', () {

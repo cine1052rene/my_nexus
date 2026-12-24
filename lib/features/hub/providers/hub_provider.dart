@@ -54,6 +54,15 @@ final linksStreamProvider = Provider.family<AsyncValue<List<LinkItem>>, String>(
       : all.where((l) => l.category == category).toList());
 });
 
+// 분류별 저장 개수 — 분류 아이콘을 많이 쓰는 순서로 놓는 데 쓴다
+final hubCategoryCountsProvider = Provider<Map<String, int>>((ref) {
+  final counts = <String, int>{};
+  for (final l in ref.watch(allLinksProvider).valueOrNull ?? const <LinkItem>[]) {
+    counts[l.category] = (counts[l.category] ?? 0) + 1;
+  }
+  return counts;
+});
+
 // 필터링된 링크 목록 (검색 + 유튜브 키워드 인메모리 필터)
 final filteredLinksProvider = Provider<AsyncValue<List<LinkItem>>>((ref) {
   final category   = ref.watch(hubCategoryProvider);

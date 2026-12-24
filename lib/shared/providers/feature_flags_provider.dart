@@ -44,8 +44,3 @@ final featureFlagsProvider = StreamProvider<FeatureFlags>((ref) {
 final googleCalendarFeatureProvider = Provider<bool>((ref) {
   return ref.watch(featureFlagsProvider).valueOrNull?.googleCalendar ?? false;
 });
-
-/// 화면에서 바로 쓰는 값 (로딩 중·오류는 꺼짐으로 취급)
-final captureInboxEnabledProvider = Provider<bool>((ref) {
-  return ref.watch(featureFlagsProvider).valueOrNull?.captureInbox ?? false;
-});

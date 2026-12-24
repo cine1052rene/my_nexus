@@ -25,6 +25,7 @@ String detectLinkCategory(String url) {
   if (isHost(['facebook.com', 'fb.com', 'fb.watch'])) return 'facebook';
   if (isHost(['twitter.com', 'x.com', 't.co'])) return 'twitter';
   if (isHost(['naver.com', 'naver.me'])) return 'naver';
+  if (isHost(['github.com'])) return 'github';
   return 'etc';
 }
 

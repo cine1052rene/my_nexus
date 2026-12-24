@@ -145,6 +145,7 @@ class _ListCard extends StatelessWidget {
     'facebook':  Color(0x1F1877F2),
     'twitter':   Color(0x1F000000),
     'naver':     Color(0x1F03C75A),
+    'github':    Color(0x1F24292F),
   }[category] ?? const Color(0xFFF0EFFF);
 }
 
@@ -165,6 +166,7 @@ class _GridCard extends StatelessWidget {
     'facebook':  Color(0xFF1877F2),
     'twitter':   Color(0xFF000000),
     'naver':     Color(0xFF03C75A),
+    'github':    Color(0xFF24292F),
     'etc':       Color(0xFF607D8B),
   };
 
@@ -369,6 +371,7 @@ class _SourceIcon extends StatelessWidget {
     'facebook':  Color(0xFF1877F2),
     'twitter':   Color(0xFF000000),
     'naver':     Color(0xFF03C75A),
+    'github':    Color(0xFF24292F),
     'etc':       Color(0xFF607D8B),
   };
 
@@ -377,6 +380,7 @@ class _SourceIcon extends StatelessWidget {
     'youtube':   Icons.play_circle_filled,
     'instagram': Icons.camera_alt,
     'tiktok':    Icons.music_note,
+    'github':    Icons.code,
     'etc':       Icons.link,
   };
 
@@ -424,6 +428,7 @@ class _Placeholder extends StatelessWidget {
     'facebook':  Color(0x1F1877F2),
     'twitter':   Color(0x1F000000),
     'naver':     Color(0x1F03C75A),
+    'github':    Color(0x1F24292F),
   };
 
   @override

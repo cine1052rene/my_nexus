@@ -270,7 +270,10 @@ class _AddLinkSheetState extends ConsumerState<AddLinkSheet> {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: HubCategory.all_list.skip(1).map((cat) {
+                  children: HubCategory.all_list.skip(1)
+                      // 메모·캡처는 링크 분류가 아니다 — 그 항목을 편집할 때만 보인다
+                      .where((c) => !HubCategory.inboxIds.contains(c.id) || c.id == _category)
+                      .map((cat) {
                     final sel = _category == cat.id;
                     return ChoiceChip(
                       label: Text(

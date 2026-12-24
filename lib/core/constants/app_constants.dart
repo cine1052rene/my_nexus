@@ -25,17 +25,33 @@ class HubCategory {
   static const facebook  = HubCategory(id: 'facebook',  label: '페북',   emoji: '👥');
   static const twitter   = HubCategory(id: 'twitter',   label: '트위터', emoji: '🐦');
   static const naver     = HubCategory(id: 'naver',     label: '네이버', emoji: '🟢');
+  static const github    = HubCategory(id: 'github',    label: '깃허브', emoji: '🐙');
   static const etc       = HubCategory(id: 'etc',       label: '기타',   emoji: '🔗');
   // 링크가 아닌 저장물 (2026-10-18, 기능 스위치 config/features.captureInbox)
   static const memo      = HubCategory(id: 'memo',      label: '메모',   emoji: '📝');
   static const capture   = HubCategory(id: 'capture',   label: '캡처',   emoji: '🖼️');
 
   static const List<HubCategory> all_list = [
-    all, memo, capture, youtube, instagram, threads, tiktok, facebook, twitter, naver, etc,
+    all, youtube, instagram, threads, facebook, tiktok, twitter, naver, github, etc, memo, capture,
   ];
 
-  /// 링크가 아닌 저장물 카테고리 (기능 스위치가 꺼지면 필터 칩에서 숨긴다)
+  /// 링크가 아닌 저장물 카테고리. 허브 분류 아이콘·편집 화면 선택지에는 넣지 않는다
+  /// (12-24 결정). 이미 저장된 항목은 '전체'와 검색에서 그대로 보인다.
   static const inboxIds = {'memo', 'capture'};
+
+  /// 허브 분류 아이콘 순서 — '전체' 다음에 **저장한 개수가 많은 플랫폼부터**.
+  /// 개수가 같으면 [all_list] 순서, '기타'는 여러 사이트가 섞인 곳이라 항상 맨 뒤.
+  static List<HubCategory> filterOrder(Map<String, int> counts) {
+    final platforms = all_list
+        .where((c) => c != all && c != etc && !inboxIds.contains(c.id))
+        .toList();
+    final base = {for (final (i, c) in platforms.indexed) c.id: i};
+    platforms.sort((a, b) {
+      final d = (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0);
+      return d != 0 ? d : base[a.id]!.compareTo(base[b.id]!);
+    });
+    return [all, ...platforms, etc];
+  }
 
   static HubCategory fromId(String id) =>
       all_list.firstWhere((c) => c.id == id, orElse: () => etc);

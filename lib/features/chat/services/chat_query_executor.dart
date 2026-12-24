@@ -32,6 +32,7 @@ class ChatQueryExecutor {
     'facebook': ['페이스북', '페북', 'facebook'],
     'twitter': ['트위터', 'twitter'],
     'naver': ['네이버', '블로그', 'naver'],
+    'github': ['깃허브', '깃헙', 'github'],
   };
 
   static ChatQueryResult run(ChatQuery q, List<LinkItem> all, {DateTime? now}) {

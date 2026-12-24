@@ -5,10 +5,11 @@ import '../providers/hub_provider.dart';
 import '../widgets/link_card.dart';
 import 'sort_screen.dart';
 import '../widgets/add_link_sheet.dart';
+import '../widgets/category_icon_bar.dart';
+import '../widgets/unseen_filter_banner.dart';
 import '../widgets/curation_sheet.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../shared/services/share_intent_service.dart';
-import '../../../shared/providers/feature_flags_provider.dart';
 import '../services/share_link_saver.dart';
 import '../services/title_repair.dart';
 
@@ -163,12 +164,12 @@ class _HubScreenState extends ConsumerState<HubScreen> {
             : [
                 IconButton(
                   icon: Icon(ref.watch(hubUnseenOnlyProvider)
-                      ? Icons.mark_email_unread
-                      : Icons.mark_email_unread_outlined),
+                      ? Icons.visibility
+                      : Icons.visibility_outlined),
                   color: ref.watch(hubUnseenOnlyProvider)
                       ? const Color(0xFF6C63FF)
                       : null,
-                  tooltip: '안 본 것만',
+                  tooltip: '안 본 것만 보기',
                   onPressed: () => ref
                       .read(hubUnseenOnlyProvider.notifier)
                       .update((v) => !v),
@@ -197,9 +198,10 @@ class _HubScreenState extends ConsumerState<HubScreen> {
               ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(36),
-          child: _CategoryIconBar(
+          child: CategoryIconBar(
             selected: category,
-            showInbox: ref.watch(captureInboxEnabledProvider),
+            categories: HubCategory.filterOrder(
+                ref.watch(hubCategoryCountsProvider)),
             onSelect: (id) =>
                 ref.read(hubCategoryProvider.notifier).state = id,
           ),
@@ -217,7 +219,9 @@ class _HubScreenState extends ConsumerState<HubScreen> {
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
             return false;
           },
-          child: links.when(
+          child: Column(children: [
+            const UnseenFilterBanner(),
+            Expanded(child: links.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('오류: $e')),
             // 아래로 당기면 서버와 전체 동기화 (비어 있어도 당길 수 있게 스크롤 영역 유지)
@@ -234,7 +238,8 @@ class _HubScreenState extends ConsumerState<HubScreen> {
                       : _ListBody(items: items, viewMode: viewMode,
                                   onEdit: _openEditSheet, onDelete: _confirmDelete, onCurate: _openCurationSheet),
             ),
-          ),
+          )),
+          ]),
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -249,8 +254,7 @@ class _HubScreenState extends ConsumerState<HubScreen> {
     );
   }
 
-  /// 비었을 때 안내 — 분류마다 무엇이 들어가는 곳인지 알려준다.
-  /// (메모·캡처 아이콘을 '문서·이미지 링크'로 오해하기 쉬워서, 12-01)
+  /// 비었을 때 안내
   Widget _emptyView() {
     if (ref.watch(hubUnseenOnlyProvider)) {
       return const Center(child: Text('안 본 링크가 없어요 👏',
@@ -258,10 +262,6 @@ class _HubScreenState extends ConsumerState<HubScreen> {
     }
     final cat = ref.watch(hubCategoryProvider);
     final (emoji, title, sub) = switch (cat) {
-      'memo' => ('📝', '메모가 아직 없어요',
-          '카톡·메모장 등에서 링크 없는 글을\n공유 → MyNexus 하면 메모로 저장돼요'),
-      'capture' => ('🖼️', '캡처가 아직 없어요',
-          '갤러리에서 캡처·사진을 공유 → MyNexus 하면\n사진 속 글자까지 읽어서 저장해요'),
       'all' => ('🔗', '아직 저장된 링크가 없어요', '유튜브/카카오톡에서 공유 → MyNexus!'),
       _ => ('🔗', '${HubCategory.fromId(cat).label} 링크가 아직 없어요',
           '앱에서 공유 → MyNexus 하면 자동으로 분류돼요'),
@@ -342,111 +342,4 @@ class _GridBody extends StatelessWidget {
       onCurate: () => onCurate(items[i]),
     ),
   );
-}
-
-// ── 카테고리 아이콘 바 (출처별) ───────────────────────────────────
-class _CategoryIconBar extends StatelessWidget {
-  final String selected;
-  final void Function(String id) onSelect;
-  /// 메모·캡처 칩 표시 여부 (기능 스위치 config/features.captureInbox)
-  final bool showInbox;
-
-  const _CategoryIconBar({
-    required this.selected,
-    required this.onSelect,
-    required this.showInbox,
-  });
-
-  // 출처별 브랜드 컬러
-  static const _colors = <String, Color>{
-    'all':       Color(0xFF6C63FF),
-    'youtube':   Color(0xFFFF0000),
-    'instagram': Color(0xFFE1306C),
-    'threads':   Color(0xFF101010),
-    'tiktok':    Color(0xFFEE1D52),
-    'facebook':  Color(0xFF1877F2),
-    'twitter':   Color(0xFF000000),
-    'naver':     Color(0xFF03C75A),
-    'etc':       Color(0xFF607D8B),
-    'memo':      Color(0xFFF59E0B),
-    'capture':   Color(0xFF0EA5E9),
-  };
-
-  // Material 아이콘 (브랜드 아이콘 없는 경우 대체)
-  static const _icons = <String, IconData>{
-    'all':       Icons.apps,
-    'youtube':   Icons.play_circle_filled,
-    'instagram': Icons.camera_alt,
-    'tiktok':    Icons.music_note,
-    'etc':       Icons.link,
-    'memo':      Icons.sticky_note_2_outlined,
-    'capture':   Icons.image_outlined,
-  };
-
-  // 브랜드 텍스트 아이콘 (Material 아이콘 없는 경우)
-  static const _labels = <String, String>{
-    'threads':  '@',
-    'facebook': 'f',
-    'twitter':  'X',
-    'naver':    'N',
-  };
-
-  Widget _iconWidget(String id, bool isSelected) {
-    final color = isSelected
-        ? (_colors[id] ?? const Color(0xFF6C63FF))
-        : const Color(0xFFBDBDBD);
-
-    // 브랜드 텍스트 아이콘
-    if (_labels.containsKey(id)) {
-      return Text(
-        _labels[id]!,
-        style: TextStyle(
-          fontSize: id == 'twitter' ? 16 : 18,
-          fontWeight: FontWeight.w900,
-          color: color,
-          height: 1.1,
-        ),
-      );
-    }
-
-    // Material 아이콘
-    return Icon(_icons[id] ?? Icons.label_outline, size: 20, color: color);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cats = HubCategory.all_list
-        .where((c) => showInbox || !HubCategory.inboxIds.contains(c.id))
-        .toList();
-    return SizedBox(
-      height: 36,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        children: cats.map((cat) {
-          final isSelected = selected == cat.id;
-          final color = _colors[cat.id] ?? const Color(0xFF6C63FF);
-          // 길게 누르면 분류 이름 (아이콘만으로는 메모·캡처가 무엇인지 모름)
-          return Tooltip(
-            message: cat.label,
-            child: GestureDetector(
-            onTap: () => onSelect(cat.id),
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              // 간격 축소 (12-01): 좌우 여백 3+10 → 1+7
-              margin: const EdgeInsets.symmetric(horizontal: 1),
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-              decoration: BoxDecoration(
-                color: isSelected ? color.withValues(alpha: 0.12) : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: _iconWidget(cat.id, isSelected),
-            ),
-          ),
-          );
-        }).toList(),
-      ),
-    );
-  }
 }
