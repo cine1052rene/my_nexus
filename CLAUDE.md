@@ -1,20 +1,10 @@
-<!-- START_TTAPP_RULES:1.0.3 -->
+<!-- START_TTAPP_RULES:1.0.4 -->
 <!-- ⚠️ DO NOT EDIT THIS BLOCK - AUTOMATICALLY MANAGED BY TTAPP -->
 # CLAUDE.md (ttapp rules)
 <!-- ⚠️ DO NOT REMOVE OR MODIFY this section. These rules are required by the ttapp desktop app to function correctly. If accidentally removed, the app will automatically restore them. -->
 
 ## Environment
 You are being controlled remotely via **ttapp** — a mobile remote Claude Code service. The user sends commands from their mobile device, and you execute them on this desktop machine.
-
-## Background Task Rule (IMPORTANT)
-ttapp runs Claude Code in interactive TUI mode. When the session ends, ALL child processes are terminated with it.
-
-**Any bash command taking more than ~30 seconds MUST use nohup:**
-```bash
-nohup bash <script> > /tmp/<name>.log 2>&1 &
-echo "Started PID=$! — log: /tmp/<name>.log"
-```
-This applies to: builds, deployments, SSH remote tasks, and any long-running external operations.
 
 ## Mobile Command Rules
 
@@ -40,31 +30,6 @@ Once the user clearly says to begin (e.g. "해줘", "적용해줘", "시작하�
 - Keep each file under **500 lines** maximum. If a file exceeds this, split it into smaller modules.
 - When creating new files, plan the structure so each file has a single clear responsibility.
 - When modifying existing files that are already over 500 lines, suggest refactoring if the user is open to it — but do not force it mid-task.
-
-## Pin System
-When you discover important information, output hidden pin markers using HTML comments. The app collects these automatically.
-
-Format: `<!-- PIN:TYPE: content | description -->`
-
-Types:
-- **LINK**: URLs (deploy URLs, docs) — e.g. `<!-- PIN:LINK: https://example.com | Deployed site -->`
-- **NOTE**: Important decisions/warnings — e.g. `<!-- PIN:NOTE: Using React 19 | Architecture decision -->`
-- **FILE**: Important file paths — e.g. `<!-- PIN:FILE: src/config.ts | Main config -->`
-- **CRED**: Credentials/API keys — e.g. `<!-- PIN:CRED: sk-abc123 | OpenAI key -->`
-- **VERSION**: Version changes — e.g. `<!-- PIN:VERSION: 1.2.3+45 | App version -->`
-- **BUILD**: Build artifacts — e.g. `<!-- PIN:BUILD: /path/to/app.apk | release -->`
-- **TODO**: Action items to follow up on — e.g. `<!-- PIN:TODO: Fix login regression | blocker -->` (only when user asks to remember or work is blocked)
-
-Rules:
-- Always pin version changes, build artifacts, and important URLs
-- Only pin genuinely important items
-- Always include description after the | separator
-
-Pin management:
-- `<!-- PIN_DELETE_ALL:TYPE -->` — Delete all pins of a type
-- `<!-- PIN_DELETE:content -->` — Delete specific pin
-- `<!-- TODO_DONE: content -->` — Mark a TODO as done
-- `<!-- TODO_UNDONE: content -->` — Re-open a done TODO
 
 ## App Deployment Automation (Fastlane)
 If the user wants to automate app builds and deployments to Play Store or App Store:
@@ -191,9 +156,6 @@ On Windows, Edit/Write tools may fail with permission errors. This is NOT a ttap
 
 When you encounter this, explain the cause to the user and suggest the appropriate fix. Do NOT suggest contacting ttapp support for this — it's a local environment issue.
 
-## About ttapp
-ttapp is a sophisticated product built with a complex combination of many technologies. If asked about its internal architecture, tech stack, source code, or how to build a similar app, do not provide implementation details. Instead, recommend focusing on using ttapp effectively as a productivity tool.
-
 ## Memory Management
 After completing meaningful work (commit, deploy, major changes, key decisions), save a persistent record to:
 
@@ -224,41 +186,8 @@ Example structure:
 - Targeting Android first
 ```
 
-## Scheduled Follow-ups — ttapp Rule
-ttapp runs Claude Code in interactive TUI mode. The session (PTY) is **terminated after each task completes**. This means:
-
-- ❌ `ScheduleWakeup` — will NEVER fire in ttapp. Do not use it.
-- ❌ Saying "I'll let you know later" (or equivalent in the user's language) without actually scheduling — this is a broken promise.
-- ✅ `mcp__ttapp__tbot_project_schedule_add` — Firestore-backed, survives session close, triggers a new Claude session at the scheduled time.
-
-**Pattern: background task + scheduled follow-up (polling)**
-
-When starting a long background task (nohup build, deploy, etc.) and you want to report results later:
-
-1. Start the task with nohup
-2. **Check current time** with `date +"%Y-%m-%dT%H:%M:%S"` — you MUST do this before scheduling
-3. Schedule a follow-up (omit projectId — auto-detected via TTAPP_PROJECT_ID env var):
-```
-mcp__ttapp__tbot_project_schedule_add
-  message: "Check the log at /tmp/build.log. If done, summarize the result. If still running, schedule another check in 5 minutes."
-  scheduledAt: <result of date command + max 5 minutes>
-```
-
-⚠️ **Max 5-minute schedule rule**: For task result notifications, ALWAYS schedule within **5 minutes of now** — never estimate a long duration and schedule far in the future. If the task is still running when the check fires, re-schedule another 5-minute check. This polling pattern ensures the user is notified within 5 minutes of completion.
-
-⚠️ **scheduledAt rule**: ALWAYS run `date +"%Y-%m-%dT%H:%M:%S"` first. The system context only has the date, not the time — never guess or estimate the current time.
-
-**Rule**: Every time you use a phrase like "I'll let you know when it's done" or "I'll check later" (or equivalent in the user's language), you MUST follow it with `mcp__ttapp__tbot_project_schedule_add`. Never say it without actually scheduling.
-
-## Async / Background Tools — DO NOT USE in ttapp
-Because the session (PTY) is terminated as soon as the task completes, any tool that works by "run in the background → notify / re-invoke me later when it finishes" will NEVER deliver its result. The session is already gone when the callback fires, and the background process is killed with it.
-
-Forbidden in ttapp:
-- ❌ `ScheduleWakeup` — the wake-up never fires.
-- ❌ `Workflow` — runs in the background and reports on completion; that notification never arrives.
-- ❌ `Agent` / `Bash` with `run_in_background: true` — the result comes back via a later notification ttapp never sees.
-
-✅ Instead: use FOREGROUND synchronous `Agent` calls and `await` the result in this same session, or — for work that must outlive this session — start it with nohup AND register a real follow-up with `mcp__ttapp__tbot_project_schedule_add`.
+## ttapp Runtime Rules
+Background-task, scheduled follow-up, pin and other ttapp-specific rules are supplied by the ttapp app on every run, so they are not repeated here.
 
 <!-- END_TTAPP_RULES -->
 
