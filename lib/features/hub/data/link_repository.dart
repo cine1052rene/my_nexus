@@ -57,6 +57,7 @@ class LinkRepository {
   bool _disposed = false;
   Timer? _retryTimer;
   int _retries = 0;
+  bool _retrying = false;
 
   /// 최신순 현재 목록 (복사본 아님 — 수정하지 말 것)
   List<LinkItem> get items => _sorted;
@@ -159,11 +160,20 @@ class LinkRepository {
     _retryTimer?.cancel();
     _retryTimer = Timer(
       wait > const Duration(minutes: 5) ? const Duration(minutes: 5) : wait,
-      () async {
-        await _fullSync();
-        if (!_disposed && !syncFailed) _listenDelta();
-      },
+      _retryNow,
     );
+  }
+
+  Future<void> _retryNow() async {
+    if (_retrying || _disposed) return;
+    _retrying = true;
+    _retryTimer?.cancel();
+    try {
+      await _fullSync();
+    } finally {
+      _retrying = false;
+    }
+    if (!_disposed && !syncFailed) _listenDelta();
   }
 
   /// 기준점 = 가지고 있는 항목 중 가장 늦은 수정 시각(서버 시각).
@@ -178,8 +188,11 @@ class LinkRepository {
     point ??= DateTime.now().subtract(const Duration(hours: 1));
     _deltaSub = _col
         .where('updatedAt', isGreaterThanOrEqualTo: Timestamp.fromDate(point))
-        .snapshots()
+        // 연결 상태가 바뀐 것도 받는다 — 서버가 다시 응답하면 재시도 시간을
+        // 기다리지 않고 바로 전체를 받기 위해
+        .snapshots(includeMetadataChanges: true)
         .listen((snap) {
+          if (syncFailed && !snap.metadata.isFromCache) unawaited(_retryNow());
           var changed = false;
           for (final c in snap.docChanges) {
             final data = c.doc.data();

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/schedule_event.dart';
 import '../providers/calendar_provider.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_theme.dart';
 
 class AddEventSheet extends ConsumerStatefulWidget {
   final ScheduleEvent? editEvent;
@@ -211,7 +212,10 @@ class _AddEventSheetState extends ConsumerState<AddEventSheet> {
                   Wrap(
                     spacing: 6,
                     children: EventCategory.list.map((cat) => ChoiceChip(
-                      label: Text('${cat.emoji} ${cat.label}'),
+                      // 선택 배경이 연한 색이라 글자·체크는 늘 어둡게
+                      label: Text('${cat.emoji} ${cat.label}',
+                          style: const TextStyle(color: AppTheme.chipText)),
+                      checkmarkColor: AppTheme.chipText,
                       selected: _category == cat.id,
                       selectedColor: Color(cat.colorValue).withOpacity(0.2),
                       onSelected: (_) => setState(() => _category = cat.id),

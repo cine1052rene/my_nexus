@@ -286,6 +286,7 @@ class _AddLinkSheetState extends ConsumerState<AddLinkSheet> {
                       ),
                       selected: sel,
                       selectedColor: const Color(0xFFEDE9FF),
+                      checkmarkColor: const Color(0xFF6C63FF),
                       backgroundColor: Colors.grey.shade100,
                       side: BorderSide(
                         color: sel

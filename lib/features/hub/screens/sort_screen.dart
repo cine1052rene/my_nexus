@@ -77,7 +77,9 @@ class _SortScreenState extends ConsumerState<SortScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('정리하기 · ${items.length}개'),
+        titleSpacing: 0,
+        // 개수는 아래 '전체 선택(N개)'·'남은 N개'에 나온다 (좁은 화면에서 제목이 잘려서 뺌)
+        title: const Text('정리하기', style: TextStyle(fontSize: 18)),
         actions: [
           IconButton(
             tooltip: _oldestFirst ? '오래된 것부터' : '최근 것부터',
@@ -88,7 +90,12 @@ class _SortScreenState extends ConsumerState<SortScreen> {
             padding: const EdgeInsets.only(right: 8),
             child: SegmentedButton<bool>(
               showSelectedIcon: false,
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              style: const ButtonStyle(
+                visualDensity: VisualDensity.compact,
+                padding: WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 8)),
+                textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 13)),
+              ),
               segments: const [
                 ButtonSegment(value: false, label: Text('목록')),
                 ButtonSegment(value: true, label: Text('한 장씩')),
@@ -113,7 +120,7 @@ class _SortScreenState extends ConsumerState<SortScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
                     child: ChoiceChip(
-                      label: Text(e.value, style: const TextStyle(fontSize: 12)),
+                      label: Text(e.value),
                       selected: _scope == e.key,
                       visualDensity: VisualDensity.compact,
                       onSelected: (_) => setState(() {
@@ -268,6 +275,8 @@ class _SortScreenState extends ConsumerState<SortScreen> {
         child: Row(children: [
           Expanded(
             child: FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8)),
               onPressed: () async {
                 final intent =
                     await LinkBulkActions.pickIntent(context, suggested: suggested);
@@ -281,6 +290,8 @@ class _SortScreenState extends ConsumerState<SortScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8)),
               onPressed: () async {
                 final allKept = chosen.every((l) => l.keep);
                 await LinkBulkActions.setKeep(ref, chosen, !allKept);
@@ -295,13 +306,14 @@ class _SortScreenState extends ConsumerState<SortScreen> {
           Expanded(
             child: FilledButton.tonal(
               style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   backgroundColor: const Color(0xFFFDECEC),
                   foregroundColor: const Color(0xFFC0392B)),
               onPressed: () async {
                 final ok = await LinkBulkActions.confirmAndDelete(context, ref, chosen);
                 if (ok) setState(_selected.clear);
               },
-              child: const Text('🗑️ 지우기'),
+              child: const Text('🗑️ 지우기', maxLines: 1, softWrap: false),
             ),
           ),
         ]),

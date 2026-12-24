@@ -5,6 +5,7 @@ class AppTheme {
   static const Color primaryDark = Color(0xFF4A42CC);
   static const Color secondary = Color(0xFFFF6584);
   static const Color surface = Color(0xFFF8F9FF);
+  static const Color chipText = Color(0xFF3D3A5C);
   static const Color cardBg = Colors.white;
 
   static ThemeData get light => ThemeData(
@@ -43,7 +44,15 @@ class AppTheme {
         chipTheme: ChipThemeData(
           backgroundColor: const Color(0xFFF0EFFF),
           selectedColor: primary,
-          labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          checkmarkColor: Colors.white,
+          // 글자색을 상태별로 지정 — 안 하면 선택 안 된 칩까지 흰 글씨라
+          // 연보라 배경에서 안 읽힌다 (12-24, S21+ 확인)
+          labelStyle: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: WidgetStateColor.resolveWith((s) =>
+                s.contains(WidgetState.selected) ? Colors.white : chipText),
+          ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         ),
         floatingActionButtonTheme: const FloatingActionButtonThemeData(

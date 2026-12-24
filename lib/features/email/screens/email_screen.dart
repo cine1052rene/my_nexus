@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/theme/app_theme.dart';
 import '../models/email_message.dart';
 import '../models/email_account.dart';
 import '../providers/email_provider.dart';
@@ -189,7 +190,7 @@ class _AccountSelector extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: FilterChip(
-        label: Text(label),
+        label: Text(label, style: const TextStyle(color: AppTheme.chipText)),
         selected: selected,
         onSelected: (_) => onTap(),
         selectedColor: const Color(0xFFD9D6FF),
@@ -226,7 +227,8 @@ class _CategoryFilter extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
-        label: Text(label, style: const TextStyle(fontSize: 12)),
+        label: Text(label,
+            style: const TextStyle(fontSize: 12, color: AppTheme.chipText)),
         selected: isSelected,
         onSelected: (_) => onSelect(isSelected ? null : cat),
         selectedColor: const Color(0xFFD9D6FF),

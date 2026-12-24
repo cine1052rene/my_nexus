@@ -90,6 +90,7 @@ class LinkStatusPicker extends StatelessWidget {
             )),
         selected: sel,
         selectedColor: const Color(0xFFEDE9FF),
+        checkmarkColor: _purple,
         backgroundColor: Colors.grey.shade100,
         side: BorderSide(
             color: sel ? _purple : Colors.grey.shade300, width: sel ? 1.5 : 1),
