@@ -30,6 +30,15 @@ void main() {
     expect(cat('https://github.com/a/b', 'naver'), 'naver'); // 직접 고른 분류 유지
   });
 
+  test("'기타'에는 메모·캡처도 보인다", () {
+    for (final c in ['etc', 'memo', 'capture']) {
+      expect(HubCategory.matches('etc', c), isTrue);
+    }
+    expect(HubCategory.matches('etc', 'youtube'), isFalse);
+    expect(HubCategory.matches('youtube', 'memo'), isFalse);
+    expect(HubCategory.matches('all', 'memo'), isTrue);
+  });
+
   testWidgets('안 본 것만 띠 — 개수 표시, 전체 보기로 끄면 사라진다', (t) async {
     await t.pumpWidget(ProviderScope(
       overrides: [

@@ -47,7 +47,7 @@ class ChatQueryExecutor {
           ChatInterestReport.defaultRange(now ?? DateTime.now());
       final scoped = all
           .where((l) => range.contains(l.createdAt))
-          .where((l) => q.categoryId == null || l.category == q.categoryId)
+          .where((l) => q.categoryId == null || HubCategory.matches(q.categoryId!, l.category))
           .toList();
       return ChatInterestReport.build(scoped, range);
     }
@@ -73,7 +73,10 @@ class ChatQueryExecutor {
 
   // ── 필터 ───────────────────────────────────────────────────
   static bool _matchesScope(LinkItem l, ChatQuery q) {
-    if (q.categoryId != null && l.category != q.categoryId) return false;
+    if (q.categoryId != null &&
+        !HubCategory.matches(q.categoryId!, l.category)) {
+      return false;
+    }
     if (q.topicId != null && !linkMatchesTopic(l, q.topicId!)) return false;
     if (q.range != null && !q.range!.contains(l.createdAt)) return false;
     if (q.subjectId != null && !matchesSubject(l, q.subjectId!)) return false;

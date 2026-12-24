@@ -51,7 +51,7 @@ final linksStreamProvider = Provider.family<AsyncValue<List<LinkItem>>, String>(
 ) {
   return ref.watch(allLinksProvider).whenData((all) => category == 'all'
       ? all
-      : all.where((l) => l.category == category).toList());
+      : all.where((l) => HubCategory.matches(category, l.category)).toList());
 });
 
 // 분류별 저장 개수 — 분류 아이콘을 많이 쓰는 순서로 놓는 데 쓴다

@@ -36,8 +36,15 @@ class HubCategory {
   ];
 
   /// 링크가 아닌 저장물 카테고리. 허브 분류 아이콘·편집 화면 선택지에는 넣지 않는다
-  /// (12-24 결정). 이미 저장된 항목은 '전체'와 검색에서 그대로 보인다.
+  /// (12-24 결정). 저장은 memo/capture로 하고, 화면·챗봇에서는 '기타'에 넣어 보여준다.
   static const inboxIds = {'memo', 'capture'};
+
+  /// [filterId] 분류를 골랐을 때 [category] 항목이 보여야 하는가.
+  /// '기타'에는 메모·캡처도 들어간다.
+  static bool matches(String filterId, String category) =>
+      filterId == 'all' ||
+      category == filterId ||
+      (filterId == 'etc' && inboxIds.contains(category));
 
   /// 허브 분류 아이콘 순서 — '전체' 다음에 **저장한 개수가 많은 플랫폼부터**.
   /// 개수가 같으면 [all_list] 순서, '기타'는 여러 사이트가 섞인 곳이라 항상 맨 뒤.
