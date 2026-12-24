@@ -74,7 +74,9 @@ class _HubScreenState extends ConsumerState<HubScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text('동기화 완료 · 항목 $n개'),
+        content: Text(repo.syncFailed
+            ? '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요'
+            : '동기화 완료 · 항목 $n개'),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
       ));
@@ -256,12 +258,18 @@ class _HubScreenState extends ConsumerState<HubScreen> {
 
   /// 비었을 때 안내
   Widget _emptyView() {
-    if (ref.watch(hubUnseenOnlyProvider)) {
+    final repo = ref.read(linkRepositoryProvider);
+    // 못 불러온 것을 '없어요'라고 하면 링크가 지워진 줄 안다 (12-24)
+    final offline =
+        repo != null && repo.syncFailed && repo.items.isEmpty;
+    if (!offline && ref.watch(hubUnseenOnlyProvider)) {
       return const Center(child: Text('안 본 링크가 없어요 👏',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)));
     }
     final cat = ref.watch(hubCategoryProvider);
     final (emoji, title, sub) = switch (cat) {
+      _ when offline => ('📡', '서버에 연결하지 못했어요',
+          '인터넷 연결을 확인해 주세요.\n연결되면 저장한 링크를 자동으로 불러와요'),
       'all' => ('🔗', '아직 저장된 링크가 없어요', '유튜브/카카오톡에서 공유 → MyNexus!'),
       _ => ('🔗', '${HubCategory.fromId(cat).label} 링크가 아직 없어요',
           '앱에서 공유 → MyNexus 하면 자동으로 분류돼요'),

@@ -25,8 +25,18 @@ class LinkRepository {
   final String uid;
   final CollectionReference<Map<String, dynamic>> _col;
 
-  LinkRepository(this.uid, {FirebaseFirestore? db})
-    : _col = UserPaths(uid, db: db).links;
+  LinkRepository(
+    this.uid, {
+    FirebaseFirestore? db,
+    @visibleForTesting this.serverGet,
+    this.retryDelay = const Duration(seconds: 10),
+  }) : _col = UserPaths(uid, db: db).links;
+
+  /// 테스트에서 서버 접속 실패를 흉내 낼 때만 쓴다
+  final Future<QuerySnapshot<Map<String, dynamic>>> Function()? serverGet;
+
+  /// 전체 받기에 실패했을 때 첫 재시도까지 (이후 2배씩, 최대 5분)
+  final Duration retryDelay;
 
   /// 전체 다시 받기 주기
   static const fullSyncInterval = Duration(hours: 24);
@@ -40,7 +50,13 @@ class LinkRepository {
   /// 마지막으로 서버와 맞춘 시각 (화면 표시용)
   DateTime? lastSyncedAt;
 
+  /// 마지막 전체 받기가 실패했는가 (오프라인 등). 목록이 비어 있을 때 화면이
+  /// '저장된 링크가 없어요'와 '연결하지 못했어요'를 구별하는 데 쓴다.
+  bool syncFailed = false;
+
   bool _disposed = false;
+  Timer? _retryTimer;
+  int _retries = 0;
 
   /// 최신순 현재 목록 (복사본 아님 — 수정하지 말 것)
   List<LinkItem> get items => _sorted;
@@ -98,7 +114,7 @@ class LinkRepository {
       debugPrint('LinkRepository: 개수 불일치 → 전체 재동기화');
       await _fullSync();
       if (!_disposed) _listenDelta();
-      return true;
+      return !syncFailed;
     } catch (e) {
       debugPrint('LinkRepository count check failed: $e'); // 오프라인 등
       return false;
@@ -114,7 +130,11 @@ class LinkRepository {
 
   Future<int> _fullSync([SharedPreferences? prefs]) async {
     try {
-      final snap = await _col.get(const GetOptions(source: Source.server));
+      final snap = await (serverGet?.call() ??
+          _col.get(const GetOptions(source: Source.server)));
+      syncFailed = false;
+      _retries = 0;
+      _retryTimer?.cancel();
       _replaceAll(snap.docs);
       lastSyncedAt = DateTime.now();
       (prefs ?? await SharedPreferences.getInstance()).setInt(
@@ -122,11 +142,28 @@ class LinkRepository {
         lastSyncedAt!.millisecondsSinceEpoch,
       );
     } catch (e) {
-      // 오프라인이면 폰 목록으로 계속 — 연결되면 변경분 구독이 따라잡는다
+      // 오프라인이면 폰 목록으로 계속. 변경분 구독은 '최근 바뀐 것'만 받으므로
+      // 옛 링크를 못 채운다 — 성공할 때까지 전체 받기를 다시 시도한다
       debugPrint('LinkRepository full sync failed: $e');
+      syncFailed = true;
+      _scheduleRetry();
     }
     _emit();
     return _items.length;
+  }
+
+  void _scheduleRetry() {
+    if (_disposed) return;
+    final wait = retryDelay * (1 << _retries.clamp(0, 5));
+    _retries++;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(
+      wait > const Duration(minutes: 5) ? const Duration(minutes: 5) : wait,
+      () async {
+        await _fullSync();
+        if (!_disposed && !syncFailed) _listenDelta();
+      },
+    );
   }
 
   /// 기준점 = 가지고 있는 항목 중 가장 늦은 수정 시각(서버 시각).
@@ -277,6 +314,7 @@ class LinkRepository {
 
   void dispose() {
     _disposed = true;
+    _retryTimer?.cancel();
     _deltaSub?.cancel();
     _changes.close();
   }

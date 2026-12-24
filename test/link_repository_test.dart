@@ -88,6 +88,23 @@ void main() {
     repo.dispose();
   });
 
+  test('서버 접속에 실패하면 실패로 표시하고, 연결되면 스스로 불러온다', () async {
+    final col = db.collection('users').doc('u1').collection('links');
+    await col.doc('a').set(_item('a').toFirestore());
+    var online = false;
+    final repo = LinkRepository('u1', db: db,
+        retryDelay: const Duration(milliseconds: 20),
+        serverGet: () async => online ? col.get() : throw StateError('offline'));
+    await repo.ensureStarted();
+    expect(repo.syncFailed, isTrue);
+    repo.hideLocally(['a']); // 폰에는 아무것도 없는 상태
+    online = true;
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(repo.syncFailed, isFalse);
+    expect(repo.items.single.id, 'a');
+    repo.dispose();
+  });
+
   test('중복 확인은 폰 목록에서 (키 또는 주소)', () async {
     final repo = LinkRepository('u1', db: db);
     await repo.ensureStarted();
